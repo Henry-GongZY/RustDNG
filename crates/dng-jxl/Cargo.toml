@@ -6,8 +6,11 @@ license = "MIT"
 description = "JPEG XL decode (jxl-oxide) + hand-written pure-Rust modular-mode encoder for the RustDNG project"
 
 [dependencies]
-# rayon feature is disabled on wasm: jxl-threadpool's Rayon pool cannot
-# spawn threads on wasm32; without the feature every spawn runs in-place.
+# rayon feature is disabled on wasm: threads require atomics + cross-origin
+# isolation in browsers (unknown-unknown + wasm-bindgen), where rayon's pool
+# spawn would panic. On wasip1/wasmtime with 1 available thread the rayon
+# path happens to work, but the in-place fallback is deterministic across
+# runtimes and deployment targets.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 jxl-oxide = { version = "0.11", features = ["rayon"] }
 

@@ -31,9 +31,12 @@ wasmtime target/wasm32-wasip1/release/examples/wasm_smoke.wasm
 ```
 
 Notes:
-- On wasm, `jxl-oxide`'s `rayon` feature is disabled (thread pools cannot
-  spawn on wasm); decoding runs single-threaded in-place. Native builds keep
-  rayon enabled.
+- On wasm, `jxl-oxide`'s `rayon` feature is disabled: browser deployments
+  need atomics + cross-origin isolation for threads, and rayon's pool spawn
+  would panic there. The in-place fallback makes wasm decode deterministic
+  across runtimes (verified empirically: wasip1/wasmtime with 1 thread works
+  even with rayon on, but the gate removes the deployment-dependent risk).
+  Native builds keep rayon enabled.
 - `dng-validate` and `dng_file_stream` use real file I/O; on wasm, feed bytes
   via memory streams (`DngMemoryStream` / `DngStream::from_static`) instead.
 
