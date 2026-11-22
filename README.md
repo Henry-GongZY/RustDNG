@@ -17,6 +17,26 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) (contract + status log) and each crate's 
 | `dng-sdk` | the SDK proper | negative, EXIF, IPTC, XMP glue, opcodes, big tables, previews, lossless JPEG (cc 34892), read/write pipeline, render |
 | `dng-validate` | `dng_validate` CLI | validation / conversion tool |
 
+## WASM
+
+The library crates (`dng-core`, `dng-jpeg`, `dng-jxl`, `dng-xmp`, `dng-sdk`)
+build for `wasm32-unknown-unknown` and `wasm32-wasip1` with zero C dependencies
+— verified by a full in-memory smoke test (DNG write → parse → stage1 read →
+bit-exact pixel check → JXL encode/decode round-trip):
+
+```sh
+rustup target add wasm32-wasip1
+cargo build --release --target wasm32-wasip1 --example wasm_smoke -p dng-sdk
+wasmtime target/wasm32-wasip1/release/examples/wasm_smoke.wasm
+```
+
+Notes:
+- On wasm, `jxl-oxide`'s `rayon` feature is disabled (thread pools cannot
+  spawn on wasm); decoding runs single-threaded in-place. Native builds keep
+  rayon enabled.
+- `dng-validate` and `dng_file_stream` use real file I/O; on wasm, feed bytes
+  via memory streams (`DngMemoryStream` / `DngStream::from_static`) instead.
+
 ## Build & test
 
 ```sh

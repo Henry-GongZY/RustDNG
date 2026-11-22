@@ -6,4 +6,10 @@ license = "MIT"
 description = "JPEG XL decode (jxl-oxide) + hand-written pure-Rust modular-mode encoder for the RustDNG project"
 
 [dependencies]
-jxl-oxide = "0.11"
+# rayon feature is disabled on wasm: jxl-threadpool's Rayon pool cannot
+# spawn threads on wasm32; without the feature every spawn runs in-place.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+jxl-oxide = { version = "0.11", features = ["rayon"] }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+jxl-oxide = { version = "0.11", default-features = false }
