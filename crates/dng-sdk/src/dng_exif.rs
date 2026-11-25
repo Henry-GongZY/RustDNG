@@ -18,21 +18,20 @@
 // PORT-NOTE(dng_exif.cpp ParseTag): the `#if qDNGValidate` dump blocks are
 // omitted; every functional branch is ported.
 
-use dng_core::dng_exceptions::bad_format;
 use dng_core::{
-    check_color_image, check_tag_count, check_tag_type, dng_char4, parse_date_time_tag,
+    check_tag_count, check_tag_type, dng_char4, parse_date_time_tag,
     parse_dual_string_tag, parse_encoded_string_tag, parse_string_tag, DngDateTime, DngDateTimeInfo,
     DngDateTimeStorageInfo, DngFingerprint, DngResult, DngSRational, DngShared, DngStream,
-    DngURational, kMaxCFAPattern, kMaxSamplesPerPixel, tcAcceleration, tcApertureValue, tcArtist,
+    DngURational, kMaxCFAPattern, tcAcceleration, tcApertureValue, tcArtist,
     tcBatteryLevel, tcBrightnessValue, tcCameraElevationAngle, tcCameraOwnerNameExif,
     tcCameraSerialNumber, tcCameraSerialNumberExif, tcCFAPatternExif, tcColorSpace,
-    tcComponentsConfiguration, tcCompressedBitsPerPixel, tcContrast, tcCopyright,
+    tcComponentsConfiguration, tcCompressedBitsPerPixel, tcCopyright,
     tcCustomRendered, tcDateTime, tcDateTimeDigitized, tcDateTimeOriginal, tcDigitalZoomRatio,
     tcExifIFD, tcExifVersion, tcExposureBiasValue, tcExposureIndex, tcExposureIndexExif, tcExposureMode,
     tcExposureProgram, tcExposureTime, tcFileSource, tcFlash, tcFlashPixVersion, tcFNumber,
     tcFocalLength, tcFocalLengthIn35mmFilm, tcFocalPlaneResolutionUnit,
     tcFocalPlaneResolutionUnitExif, tcFocalPlaneXResolution, tcFocalPlaneXResolutionExif,
-    tcFocalPlaneYResolution, tcFocalPlaneYResolutionExif, tcGainControl, tcGPSAltitude,
+    tcFocalPlaneYResolution, tcFocalPlaneYResolutionExif, tcGPSAltitude,
     tcGPSAltitudeRef, tcGPSAreaInformation, tcGPSDateStamp, tcGPSDestBearing,
     tcGPSDestBearingRef, tcGPSDestDistance, tcGPSDestDistanceRef, tcGPSDestLatitude,
     tcGPSDestLatitudeRef, tcGPSDestLongitude, tcGPSDestLongitudeRef, tcGPSDifferential, tcGPSDOP,
@@ -45,20 +44,14 @@ use dng_core::{
     tcLensSerialNumberExif, tcLensSpecificationExif, tcLightSource, tcMake, tcMaxApertureValue,
     tcMeteringMode, tcModel, tcOffsetTime, tcOffsetTimeDigitized, tcOffsetTimeOriginal,
     tcPixelXDimension, tcPixelYDimension, tcPressure,
-    tcRecommendedExposureIndex, tcRelatedImageFileFormat, tcRelatedImageLength,
-    tcRelatedImageWidth, tcSaturation, tcSceneCaptureType, tcSceneType, tcSelfTimerMode,
-    tcSensingMethod, tcSensingMethodExif, tcSensitivityType,
-    tcSharpness, tcShutterSpeedValue, tcSoftware, tcStandardOutputSensitivity, tcSubjectArea,
-    tcSubjectDistance, tcSubjectDistanceRange, tcSubjectLocation, tcSubsecTime,
+    tcRecommendedExposureIndex, tcSceneType, tcSelfTimerMode,
+    tcSensingMethod, tcSensingMethodExif, tcSensitivityType, tcShutterSpeedValue, tcSoftware, tcStandardOutputSensitivity, tcSubjectArea,
+    tcSubjectDistance, tcSubjectLocation, tcSubsecTime,
     tcSubsecTimeDigitized, tcSubsecTimeOriginal, tcTemperature, tcTIFF_EP_StandardID,
     tcTimeZoneOffset, tcUserComment, tcWaterDepth, tcWhiteBalance, ttAscii, ttByte, ttLong,
     ttRational, ttShort, ttSRational, ttUndefined,
 };
-use dng_core::dng_tags::tcInteroperabilityIndex;
-use dng_core::dng_tags::tcInteroperabilityVersion;
-use dng_core::dng_tags::tcRelatedImageFileFormat as _ri;
 use dng_core::dng_types::{real64, uint8, uint16, uint32, uint64};
-use dng_core::DngError;
 
 /// Port of `dng_exif`.
 #[derive(Debug, Clone, Default)]
@@ -573,7 +566,7 @@ impl DngExif {
     pub fn parse_tag(
         &mut self,
         stream: &mut DngStream,
-        shared: &mut DngShared,
+        _shared: &mut DngShared,
         parent_code: uint32,
         is_main_ifd: bool,
         tag_code: uint32,

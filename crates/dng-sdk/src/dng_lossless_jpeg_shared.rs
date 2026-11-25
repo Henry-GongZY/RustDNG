@@ -21,7 +21,7 @@
 
 use dng_core::dng_exceptions::bad_format;
 use dng_core::dng_tags::{
-    M_APP0, M_DHT, M_DQT, M_DRI, M_EOI, M_ERROR, M_JPG, M_RST0, M_RST7, M_SOF0, M_SOF1, M_SOF10,
+    M_APP0, M_DHT, M_DQT, M_DRI, M_EOI, M_JPG, M_RST0, M_RST7, M_SOF0, M_SOF1, M_SOF10,
     M_SOF11, M_SOF13, M_SOF14, M_SOF15, M_SOF2, M_SOF3, M_SOF5, M_SOF6, M_SOF7, M_SOF9, M_SOI,
     M_SOS, M_TEM,
 };
@@ -883,8 +883,6 @@ impl<'s, 'a, S: DngSpooler + ?Sized> LosslessDecoder<'s, 'a, S> {
 
                 let mut values: [int32; 4] = [0; 4];
 
-                let mut eof_swallowed = false;
-
                 for k in 0..4 {
                     match self.get_jpeg_char() {
                         Ok(v) => values[k] = v,
@@ -902,8 +900,6 @@ impl<'s, 'a, S: DngSpooler + ?Sized> LosslessDecoder<'s, 'a, S> {
                                 return Err(e);
                             }
 
-                            eof_swallowed = true;
-                            let _ = eof_swallowed;
                             // Fall through with zero-filled tail, matching
                             // the C++ catch-block behavior.
                             break;
@@ -1108,28 +1104,6 @@ impl<'s, 'a, S: DngSpooler + ?Sized> LosslessDecoder<'s, 'a, S> {
         Ok(d)
     }
 
-    /// Hasselblad difference decode:
-    /// `d = get_bits(s); if (s == 16) d = -32768; else HuffExtend(d, s);`
-    /// (order differs from the sRAW variant, as in the C++).
-    #[inline]
-    fn decode_diff_hasselblad(&mut self, tbl_index: usize) -> DngResult<int32> {
-        let s = self.huff_decode(tbl_index)?;
-
-        let mut d = 0;
-
-        if s != 0 {
-            d = self.get_bits(s)?;
-
-            if s == 16 {
-                d = -32768;
-            } else {
-                d = self.huff_extend(d, s);
-            }
-        }
-
-        Ok(d)
-    }
-
     /// Called from `DecodeImage` to write one row (`PmPutRow`).
     fn pm_put_row(&mut self, row: &[uint16], num_comp: int32, num_col: int32) -> DngResult<()> {
         let pixels = (num_col as usize) * (num_comp as usize);
@@ -1260,7 +1234,7 @@ impl<'s, 'a, S: DngSpooler + ?Sized> LosslessDecoder<'s, 'a, S> {
 
         // Generic path.
 
-        let stride = self.comps_in_scan_stride;
+        let _stride = self.comps_in_scan_stride;
 
         // Decode the first row of image. Output the row and turn this row
         // into a previous row for later predictor calculation.
@@ -1274,7 +1248,7 @@ impl<'s, 'a, S: DngSpooler + ?Sized> LosslessDecoder<'s, 'a, S> {
 
         // Process each row.
 
-        for row in 1..num_row {
+        for _row in 1..num_row {
             // Account for restart interval, process restart marker if needed.
 
             if self.info.restart_in_rows != 0 {
@@ -1561,7 +1535,6 @@ impl<'s, 'a, S: DngSpooler + ?Sized> LosslessDecoder<'s, 'a, S> {
                 }
 
                 p01 = 0;
-                p10 = 0;
                 p11 = 0;
 
                 let mut col = 0usize;

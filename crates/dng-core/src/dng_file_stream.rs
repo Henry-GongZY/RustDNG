@@ -75,12 +75,18 @@ impl StreamIO for FileStreamIO {
     }
 
     fn set_length(&mut self, length: uint64) -> DngResult<()> {
+        if !self.output {
+            return Err(write_failure());
+        }
         self.file
             .set_len(length)
             .map_err(|_| write_failure())
     }
 
     fn write(&mut self, data: &[uint8], offset: uint64) -> DngResult<uint32> {
+        if !self.output {
+            return Err(write_failure());
+        }
         if self.file.seek(SeekFrom::Start(offset)).is_err() {
             return Err(write_failure());
         }

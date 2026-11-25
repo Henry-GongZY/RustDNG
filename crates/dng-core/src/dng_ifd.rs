@@ -726,7 +726,7 @@ impl DngIfd {
                 let rows = stream.tag_value_uint32(tag_type)?;
                 let cols = stream.tag_value_uint32(tag_type)?;
 
-                if (rows < 1 || rows > kMaxCFAPattern) || (cols < 1 || cols > kMaxCFAPattern) {
+                if !(1..=kMaxCFAPattern).contains(&rows) || !(1..=kMaxCFAPattern).contains(&cols) {
                     return Ok(false);
                 }
 
@@ -801,7 +801,7 @@ impl DngIfd {
                 let rows = stream.tag_value_uint32(tag_type)?;
                 let cols = stream.tag_value_uint32(tag_type)?;
 
-                if rows < 1 || rows > kMaxBlackPattern || cols < 1 || cols > kMaxBlackPattern {
+                if !(1..=kMaxBlackPattern).contains(&rows) || !(1..=kMaxBlackPattern).contains(&cols) {
                     return Ok(false);
                 }
 
@@ -1474,11 +1474,10 @@ impl DngIfd {
                 }
             }
             x if x == piRGB || x == piYCbCr => {}
-            x if x == piCFA => {
-                if is_monochrome {
+            x if x == piCFA
+                && is_monochrome => {
                     return { let _x = 1; false };
                 }
-            }
             _ => {}
         }
 
@@ -1593,7 +1592,11 @@ impl DngIfd {
                         || x == piTransparencyMask => {}
                     _ => return false,
                 }
-                if !(8..=16).contains(&self.bits_per_sample[0]) {
+                if is_floating_point {
+                    if !(16..=32).contains(&self.bits_per_sample[0]) {
+                        return { let _x = 1; false };
+                    }
+                } else if !(8..=16).contains(&self.bits_per_sample[0]) {
                     return { let _x = 1; false };
                 }
             }
@@ -1723,15 +1726,14 @@ impl DngIfd {
         let _ = (black_count, black_level_count);
 
         // DefaultUserCrop only for main IFD.
-        if self.new_sub_file_type != sfMainImage {
-            if self.default_user_crop_t.as_real64() != 0.0
+        if self.new_sub_file_type != sfMainImage
+            && (self.default_user_crop_t.as_real64() != 0.0
                 || self.default_user_crop_l.as_real64() != 0.0
                 || self.default_user_crop_b.as_real64() != 1.0
-                || self.default_user_crop_r.as_real64() != 1.0
+                || self.default_user_crop_r.as_real64() != 1.0)
             {
                 return { let _x = 1; false };
             }
-        }
 
         // Check RowInterleaveFactor.
         if self.row_interleave_factor != 1 {
@@ -1766,8 +1768,8 @@ impl DngIfd {
             {
                 return { let _x = 1; false };
             }
-            if (self.tile_length % self.sub_tile_block_rows) != 0
-                || (self.tile_width % self.sub_tile_block_cols) != 0
+            if !self.tile_length.is_multiple_of(self.sub_tile_block_rows)
+                || !self.tile_width.is_multiple_of(self.sub_tile_block_cols)
             {
                 return { let _x = 1; false };
             }
@@ -1838,7 +1840,7 @@ impl DngIfd {
         if self.tile_length != 0 {
             // 64-bit math: RowsPerStrip may be 2^32-1 (single strip).
             let length64 = self.tile_length as uint64;
-            return (((self.image_length as uint64 + length64) - 1) / length64) as uint32;
+            return (self.image_length as uint64).div_ceil(length64) as uint32;
         }
         0
     }
@@ -1899,7 +1901,7 @@ impl DngIfd {
             * self.samples_per_pixel as uint64
             * self.bits_per_sample[0] as uint64;
 
-        let mut bytes_per_row = (bits_per_row + 7) >> 3;
+        let bytes_per_row = (bits_per_row + 7) >> 3;
 
         let mut bytes_per_tile = bytes_per_row * self.tile_length as uint64;
 
@@ -1918,8 +1920,6 @@ impl DngIfd {
                 bytes_per_tile += (bytes_per_tile >> 2) + 1024;
             }
         }
-
-        bytes_per_row = 0; // silence unused warning path
 
         Ok(bytes_per_tile * self.tiles_per_image() as uint64)
     }
@@ -1953,9 +1953,9 @@ impl DngIfd {
             return Err(DngError::Unsupported("Bad number of tiles across in dng_ifd::FindTileSize".to_string()));
         }
 
-        self.tile_width = (self.image_width + across - 1) / across;
+        self.tile_width = self.image_width.div_ceil(across);
 
-        self.tile_width = ((self.tile_width + cell_h - 1) / cell_h) * cell_h;
+        self.tile_width = self.tile_width.div_ceil(cell_h) * cell_h;
 
         self.tile_width = min_uint32(self.tile_width, self.image_width);
 
@@ -1972,9 +1972,9 @@ impl DngIfd {
             return Err(DngError::Unsupported("Bad number of tiles down in dng_ifd::FindTileSize".to_string()));
         }
 
-        self.tile_length = (self.image_length + down - 1) / down;
+        self.tile_length = self.image_length.div_ceil(down);
 
-        self.tile_length = ((self.tile_length + cell_v - 1) / cell_v) * cell_v;
+        self.tile_length = self.tile_length.div_ceil(cell_v) * cell_v;
 
         self.tile_length = min_uint32(self.tile_length, self.image_length);
 
@@ -2006,9 +2006,9 @@ impl DngIfd {
             return Err(DngError::Unsupported("Bad number of tiles down in dng_ifd::FindStripSize".to_string()));
         }
 
-        self.tile_length = (self.image_length + down - 1) / down;
+        self.tile_length = self.image_length.div_ceil(down);
 
-        self.tile_length = ((self.tile_length + cell_v - 1) / cell_v) * cell_v;
+        self.tile_length = self.tile_length.div_ceil(cell_v) * cell_v;
 
         self.tile_length = min_uint32(self.tile_length, self.image_length);
 
@@ -2383,7 +2383,7 @@ mod tests {
 
         assert!(ifd.tile_width > 0 && ifd.tile_width <= 1000);
         assert!(ifd.tile_length > 0 && ifd.tile_length <= 1000);
-        assert!(ifd.tile_width % 16 == 0);
+        assert!(ifd.tile_width.is_multiple_of(16));
         assert!(ifd.uses_tiles);
     }
 

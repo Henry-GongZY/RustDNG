@@ -19,11 +19,10 @@
 //! `super::dng_image_writer` free functions completed in batch 2 — the
 //! signatures here are the fixed seam per NEGATIVE_API.md.
 
-use dng_core::dng_fingerprint::DngFingerprint;
 use dng_core::dng_ifd::{DngIfd, DngPreviewInfo};
 use dng_core::dng_memory::DngMemoryBlock;
 use dng_core::dng_stream::DngStream;
-use dng_core::dng_tag_types::{tag_type_size, ttFloat, ttShort};
+use dng_core::dng_tag_types::{tag_type_size, ttFloat};
 use dng_core::dng_tag_values::{
     cacheVersionDefault, ccDeflate, ccJPEG, ccJXL, ccLossyJPEG, cpFloatingPoint,
     cpHorizontalDifference, cpNullPredictor, piBlackIsZero, piDepth, piLinearRaw,
@@ -245,8 +244,8 @@ impl DngPreview {
         &self,
         stream: &mut DngStream<'static>,
         write_image: &mut dyn FnMut(&mut DngStream<'static>) -> DngResult<()>,
-        mut set_tile_offset: impl FnMut(uint32, uint64),
-        mut set_tile_byte_count: impl FnMut(uint32, uint64),
+        set_tile_offset: impl FnMut(uint32, uint64),
+        set_tile_byte_count: impl FnMut(uint32, uint64),
     ) -> DngResult<()> {
         if let Some(compressed) = &self.compressed_image {
             compressed.write_data(stream, set_tile_offset, set_tile_byte_count)?;
@@ -801,7 +800,7 @@ pub const REFERENCE_BLACK_WHITE: [(uint32, uint32); 6] = [
 #[cfg(test)]
 mod tests {
     use super::*;
-    use dng_core::dng_tag_types::ttByte;
+    use dng_core::dng_tag_types::{ttByte, ttShort};
     use dng_core::DngMemoryStream;
 
     fn image(planes: uint32, pixel_type: uint32) -> PreviewImageInfo {

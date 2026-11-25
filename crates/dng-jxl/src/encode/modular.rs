@@ -19,10 +19,11 @@ pub const RESIDUAL_CONFIG: IntegerConfig = IntegerConfig::simple(4);
 const TREE_ALPHABET: u32 = 8;
 
 /// Clamped-gradient prediction: `(n + w - nw).clamp(min(n, w), max(n, w))`
-/// — matches `Sample::grad_clamped` for i32.
+/// using i64 intermediate arithmetic so negative/positive f32 bit patterns
+/// never wrap before clamping — matches `jxl-modular`'s `grad_clamped`.
 fn grad_clamped(n: i32, w: i32, nw: i32) -> i32 {
-    let grad = n.wrapping_add(w).wrapping_sub(nw);
-    grad.clamp(n.min(w), n.max(w))
+    let grad = (n as i64) + (w as i64) - (nw as i64);
+    grad.clamp(n.min(w) as i64, n.max(w) as i64) as i32
 }
 
 /// Prediction for sample (y, x) of a single row-major channel.

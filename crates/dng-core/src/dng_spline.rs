@@ -65,7 +65,7 @@ fn evaluate_slope_spline_segment(
     let quad_term = 3.0 * x * x * (((s0 + s1) / a2) + (2.0 * (y0 - y1) / a3));
 
     let linear_term = 2.0 * x
-        * (((-((s0 * x0)) - (2.0 * s1 * x0) - (2.0 * s0 * x1) - (s1 * x1) + (2.0 * y0)
+        * (((-(s0 * x0) - (2.0 * s1 * x0) - (2.0 * s0 * x1) - (s1 * x1) + (2.0 * y0)
             + (2.0 * y1))
             / a2)
             + ((-(x0 * y0) - (5.0 * x1 * y0) + (5.0 * x0 * y1) + (x1 * y1)) / a3));
@@ -172,7 +172,7 @@ impl DngSplineSolver {
 
             let mut j = end - 2;
             while j >= start {
-                g[j as usize] = g[j as usize] - f[j as usize] * g[(j + 1) as usize];
+                g[j as usize] -= f[j as usize] * g[(j + 1) as usize];
                 j -= 1;
             }
 

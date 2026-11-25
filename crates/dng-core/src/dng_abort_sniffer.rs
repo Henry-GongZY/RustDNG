@@ -16,7 +16,6 @@
 // raw-pointer semantics); see DESIGN.md.
 
 use crate::dng_errors::DngResult;
-use crate::dng_exceptions::user_cancel;
 use crate::dng_types::real64;
 use std::sync::atomic::{AtomicI32, Ordering};
 use std::sync::Arc;
@@ -206,7 +205,7 @@ mod tests {
 
     impl AbortSniffer for CancelSniffer {
         fn sniff(&self) -> DngResult<()> {
-            Err(user_cancel())
+            Err(crate::dng_exceptions::user_cancel())
         }
     }
 

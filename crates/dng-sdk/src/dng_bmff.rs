@@ -21,7 +21,7 @@ use dng_core::dng_memory::DngMemoryBlock;
 use dng_core::dng_memory_stream::DngMemoryStream;
 use dng_core::dng_stream::DngStream;
 use dng_core::dng_types::{uint32, uint64, uint8};
-use dng_core::{DngError, DngResult};
+use dng_core::DngResult;
 
 use crate::dng_big_table::{DngBigTableDictionary, BIG_TABLE_TAG_NAME};
 
@@ -503,7 +503,7 @@ mod tests {
 
         let mut content = DngMemoryBlock::new(3).unwrap();
         content.buffer_mut().copy_from_slice(&[1, 2, 3]);
-        let mut big = DngBmffBox {
+        let big = DngBmffBox {
             stored_length: 1, // force large form
             real_length: 8 + 16 + 3,
             offset: 0,

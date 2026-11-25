@@ -602,8 +602,7 @@ impl DngIptc {
     }
 }
 
-type uint16 = u16;
-type uint32 = u32;
+use dng_core::{uint16, uint32};
 
 #[cfg(test)]
 mod tests {

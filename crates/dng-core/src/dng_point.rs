@@ -104,28 +104,28 @@ impl DngPointReal64 {
 impl std::ops::Add<DngPointReal64> for DngPointReal64 {
     type Output = DngPointReal64;
     fn add(self, rhs: DngPointReal64) -> DngPointReal64 {
-        self.add(rhs)
+        DngPointReal64::add(&self, rhs)
     }
 }
 
 impl std::ops::Sub<DngPointReal64> for DngPointReal64 {
     type Output = DngPointReal64;
     fn sub(self, rhs: DngPointReal64) -> DngPointReal64 {
-        self.sub(rhs)
+        DngPointReal64::sub(&self, rhs)
     }
 }
 
 impl std::ops::Add<DngPoint> for DngPoint {
     type Output = DngPoint;
     fn add(self, rhs: DngPoint) -> DngPoint {
-        self.add(rhs)
+        DngPoint::add(&self, rhs)
     }
 }
 
 impl std::ops::Sub<DngPoint> for DngPoint {
     type Output = DngPoint;
     fn sub(self, rhs: DngPoint) -> DngPoint {
-        self.sub(rhs)
+        DngPoint::sub(&self, rhs)
     }
 }
 
@@ -208,6 +208,13 @@ mod tests {
         let q = DngPoint::new(1, 1);
         assert_eq!(p.add(q), DngPoint::new(4, 5));
         assert_eq!(p.sub(q), DngPoint::new(2, 3));
+        assert_eq!(p + q, DngPoint::new(4, 5));
+        assert_eq!(p - q, DngPoint::new(2, 3));
+
+        let rp = DngPointReal64::new(3.5, 4.5);
+        let rq = DngPointReal64::new(1.5, 2.0);
+        assert_eq!(rp + rq, DngPointReal64::new(5.0, 6.5));
+        assert_eq!(rp - rq, DngPointReal64::new(2.0, 2.5));
     }
 
     #[test]

@@ -22,7 +22,7 @@
 use crate::dng_errors::{DngError, DngResult};
 use crate::dng_rect::DngRect;
 use crate::dng_types::{real64, uint32};
-use crate::dng_utils::{min_uint32, pin_int32};
+use crate::dng_utils::min_uint32;
 use std::sync::Arc;
 
 /// Port of `dng_host`.

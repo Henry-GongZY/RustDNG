@@ -26,10 +26,10 @@
 use dng_core::dng_exceptions::program_error;
 use dng_core::dng_fingerprint::{DngFingerprint, DngMd5PrinterStream};
 use dng_core::{
-    bad_format, calculate_triple_illuminant_weights, defaultBlackRender_Auto, encoding_Linear,
-    int32, lsUnknown, DngError, DngResult, DngSRational, DngShared, DngStream, DngString,
-    DngTemperature, DngURational, DngXyCoord, kMaxColorPlanes, pepAllowCopying, pepEmbedIfUsed,
-    pepNoRestrictions, profileToneMethod_Unspecified, ttRational, ttSRational, ttShort, uint32,
+    calculate_triple_illuminant_weights, defaultBlackRender_Auto, encoding_Linear,
+    int32, lsUnknown, DngResult, DngSRational, DngShared, DngStream, DngString,
+    DngTemperature, DngXyCoord, pepAllowCopying, pepEmbedIfUsed,
+    pepNoRestrictions, profileToneMethod_Unspecified, real64, uint32,
 };
 use dng_core::dng_xy_coord::{pcs_to_xyz, DngIlluminantData};
 use dng_core::{DngMatrix, DngVector};
@@ -652,7 +652,7 @@ impl DngCameraProfile {
         // MD5 hash is always calculated on little-endian data.
         printer.stream().set_little_endian(true);
 
-        let mut stream = printer.stream();
+        let stream = printer.stream();
 
         if self.has_color_matrix1() {
             let color_channels = self.color_matrix1.rows();
@@ -1428,8 +1428,6 @@ impl DngCameraProfile {
     }
 }
 
-type real64 = f64;
-
 // ---------------------------------------------------------------------------
 // Free helpers and metadata types (dng_camera_profile.cpp tail).
 // ---------------------------------------------------------------------------
@@ -1682,7 +1680,7 @@ mod tests {
 
     #[test]
     fn profile_validity() {
-        let mut p = sample_profile();
+        let p = sample_profile();
         assert!(p.is_valid(3));
         assert!(!p.is_valid(4)); // 3-channel matrix for a 4-channel image
 
@@ -1851,7 +1849,7 @@ mod tests {
             }),
         ));
 
-        let mut size_of = |ty: u16| -> usize {
+        let size_of = |ty: u16| -> usize {
             match ty {
                 t if t == ttAscii as u16 || t == ttUndefined as u16 || t == ttByte as u16 => 1,
                 t if t == ttShort as u16 => 2,
@@ -1892,7 +1890,7 @@ mod tests {
         let mut buf: Vec<u8> = Vec::new();
         buf.extend_from_slice(&[0x4D, 0x4D]); // 'MM'
         buf.extend_from_slice(&0x4352u16.to_be_bytes()); // 'CR'
-        let offset_pos = buf.len();
+        let _offset_pos = buf.len();
         buf.extend_from_slice(&(8u32).to_be_bytes()); // IFD offset (start+8)
         buf.extend_from_slice(&(entries.len() as u16).to_be_bytes());
 

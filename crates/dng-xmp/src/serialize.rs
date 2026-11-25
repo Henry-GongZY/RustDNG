@@ -247,7 +247,7 @@ fn serialize_body(meta: &XmpMeta, opts: &XmpSerializeOptions) -> Result<String, 
             }
         }
         for u in &extra {
-            if !all_uris.iter().any(|x| *x == u) {
+            if !all_uris.contains(&u) {
                 all_uris.push(u);
             }
         }
@@ -283,7 +283,7 @@ fn serialize_body(meta: &XmpMeta, opts: &XmpSerializeOptions) -> Result<String, 
             body.push_str("   ");
             body.push_str(line);
         }
-        body.push_str(">");
+        body.push('>');
         body.push_str(nl);
         for line in &elem_lines {
             body.push_str(line);

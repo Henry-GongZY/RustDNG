@@ -533,9 +533,9 @@ impl XmpMeta {
             NodeValue::Struct(fields) => fields
                 .iter()
                 .find(|f| f.ns == field_ns && f.name == field)
-                .and_then(|f| match &f.node.value {
-                    NodeValue::Simple(s) => Some(s.clone()),
-                    _ => Some(String::new()),
+                .map(|f| match &f.node.value {
+                    NodeValue::Simple(s) => s.clone(),
+                    _ => String::new(),
                 }),
             _ => None,
         }

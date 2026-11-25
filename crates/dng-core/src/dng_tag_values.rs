@@ -426,7 +426,7 @@ mod tests {
     fn no_duplicate_names() {
         // The transcription tool would have overwritten duplicates; verify
         // count matches the C++ header (168 entries in 1.7.1).
-        let names: Vec<&str> = NAMES.iter().copied().collect();
+        let names: Vec<&str> = NAMES.to_vec();
         let set: std::collections::HashSet<&str> = names.iter().copied().collect();
         assert_eq!(names.len(), set.len());
         assert_eq!(names.len(), 168);

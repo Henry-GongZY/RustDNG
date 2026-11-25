@@ -39,13 +39,12 @@
 use dng_core::{
     abs_real64, bad_format, lerp_real64, max_int32, max_real32, max_real64, min_int32,
     min_real32, min_real64, pin_real32, pin_real64, program_error, real64_to_fixed64,
-    round_uint32_f64, Dng1dFunction, DngError, DngHost, DngPoint, DngPointReal64, DngRect,
+    round_uint32_f64, Dng1dFunction, DngHost, DngPoint, DngPointReal64, DngRect,
     DngRectReal64, DngResult, DngStream, DngVector, ImageRef, int32, int64, real32, real64,
     uint32,
 };
 use dng_core::dng_1d_table::Dng1dTable;
 use dng_core::dng_area_task::DngAreaTask;
-use dng_core::dng_image::DngImage;
 use dng_core::dng_pixel_buffer::DngPixelBuffer;
 use dng_core::dng_resample::{
     kResampleSubsampleCount2D, DngResampleBicubic, DngResampleFunction, DngResampleWeights2d,
@@ -58,7 +57,7 @@ use dng_core::dng_utils::{max_distance_point_to_rect, round_int32_f64};
 use crate::dng_negative::DngNegative;
 use crate::dng_opcodes::{
     dngOpcode_FixVignetteRadial, dngOpcode_WarpFisheye, dngOpcode_WarpRectilinear,
-    dngOpcode_WarpRectilinear2, DngFilterOpcode, DngInplaceOpcode, DngOpcode, DngOpcodeBase,
+    dngOpcode_WarpRectilinear2, DngInplaceOpcode, DngOpcode, DngOpcodeBase,
 };
 
 // ---------------------------------------------------------------------------
@@ -2426,16 +2425,14 @@ impl DngOpcodeFixVignetteRadial {
 
             // Stage 1: black-level rescale (when blackLevel != 0).
 
-            let mut black_scale1: real32 = 1.0;
             let mut black_scale2: real32 = 1.0;
-            let mut black_offset1: real32 = 0.0;
             let mut black_offset2: real32 = 0.0;
 
             if black_level != 0 {
                 black_offset2 = (black_level as real32) / 65535.0;
                 black_scale2 = 1.0 - black_offset2;
-                black_scale1 = 1.0 / black_scale2;
-                black_offset1 = 1.0 - black_scale1;
+                let black_scale1 = 1.0 / black_scale2;
+                let black_offset1 = 1.0 - black_scale1;
 
                 // Rescale the buffer before applying the mask.
 
@@ -2918,8 +2915,6 @@ mod tests {
         let params = DngVector::from_values(&[1.0, -0.2, 0.0, 0.0]).unwrap();
 
         radial.set_warp_rectilinear_1_3(0, &params);
-
-        let rect = DngWarpParamsRectilinear::new();
 
         // Use rectilinear delegate: evaluate/evaluate_inverse pair.
 

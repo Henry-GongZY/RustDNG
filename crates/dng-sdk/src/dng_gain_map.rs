@@ -90,7 +90,7 @@ impl DngGainMap {
 
     /// `Interpolate (row, col, plane, bounds)`.
     pub fn interpolate(&self, row: i32, col: i32, plane: u32, bounds: DngRect) -> DngResult<f32> {
-        let mut interp = GainMapInterpolator::new(self, bounds, row, col, plane)?;
+        let interp = GainMapInterpolator::new(self, bounds, row, col, plane)?;
         Ok(interp.interpolate())
     }
 
@@ -318,6 +318,30 @@ impl<'a> GainMapInterpolator<'a> {
     }
 }
 
+/// Thread-safe interior-mutable fingerprint cache for `DngGainTableMap`.
+#[derive(Debug, Default)]
+struct SyncFingerprint(std::sync::Mutex<DngFingerprint>);
+
+impl Clone for SyncFingerprint {
+    fn clone(&self) -> Self {
+        SyncFingerprint(std::sync::Mutex::new(self.get()))
+    }
+}
+
+impl SyncFingerprint {
+    fn new(fp: DngFingerprint) -> Self {
+        SyncFingerprint(std::sync::Mutex::new(fp))
+    }
+
+    fn set(&self, fp: DngFingerprint) {
+        *self.0.lock().unwrap() = fp;
+    }
+
+    fn get(&self) -> DngFingerprint {
+        *self.0.lock().unwrap()
+    }
+}
+
 /// Port of `dng_gain_table_map` — the ProfileGainTableMap structure.
 #[derive(Debug, Clone)]
 pub struct DngGainTableMap {
@@ -335,7 +359,7 @@ pub struct DngGainTableMap {
     gain_min: f32,
     gain_max: f32,
     buffer: Vec<f32>,
-    fingerprint: std::cell::Cell<DngFingerprint>,
+    fingerprint: SyncFingerprint,
 }
 
 impl DngGainTableMap {
@@ -372,7 +396,7 @@ impl DngGainTableMap {
             gain_min,
             gain_max,
             buffer: vec![0.0; num_samples as usize],
-            fingerprint: std::cell::Cell::new(DngFingerprint::new()),
+            fingerprint: SyncFingerprint::new(DngFingerprint::new()),
         })
     }
 
@@ -469,11 +493,13 @@ impl DngGainTableMap {
                 return Err(dng_core::bad_format()); // "Unsupported DataType"
             }
 
-            if gamma < dng_core::dng_sdk_limits::kProfileGainTableMap_MinGainValue {
+            if gain_min < dng_core::dng_sdk_limits::kProfileGainTableMap_MinGainValue {
                 return Err(dng_core::bad_format()); // "GainMin out of range"
             }
 
-            if gamma > dng_core::dng_sdk_limits::kProfileGainTableMap_MaxGainValue {
+            if gain_max > dng_core::dng_sdk_limits::kProfileGainTableMap_MaxGainValue
+                || gain_max < gain_min
+            {
                 return Err(dng_core::bad_format()); // "GainMax out of range"
             }
         }
@@ -512,6 +538,38 @@ impl DngGainTableMap {
     /// `GetStream` without version-2 fields (matching the C++ default).
     pub fn get_stream(stream: &mut dng_core::DngStream) -> DngResult<Self> {
         Self::get_stream_gtm(stream, false)
+    }
+
+    /// `PutStream (stream, useVersion2)` — inverse of `get_stream_gtm`.
+    pub fn put_stream(&self, stream: &mut dng_core::DngStream, use_version2: bool) -> DngResult<()> {
+        stream.put_uint32(self.points.v as u32)?;
+        stream.put_uint32(self.points.h as u32)?;
+
+        stream.put_real64(self.spacing.v)?;
+        stream.put_real64(self.spacing.h)?;
+
+        stream.put_real64(self.origin.v)?;
+        stream.put_real64(self.origin.h)?;
+
+        stream.put_uint32(self.num_table_points)?;
+
+        for weight in &self.map_input_weights {
+            stream.put_real32(*weight)?;
+        }
+
+        if use_version2 {
+            stream.put_uint32(self.data_type)?;
+            stream.put_real32(self.gamma)?;
+            stream.put_real32(self.gain_min)?;
+            stream.put_real32(self.gain_max)?;
+        }
+
+        for sample in &self.buffer {
+            let bits = half::f16::from_f32(*sample).to_bits();
+            stream.put_uint16(bits)?;
+        }
+
+        Ok(())
     }
 
     /// Mutable access to the gain sample buffer.

@@ -46,7 +46,7 @@ impl DngMatrix {
 
     /// `dng_matrix (rows, cols)` — zero-filled.
     pub fn with_dims(rows: uint32, cols: uint32) -> DngResult<Self> {
-        if rows < 1 || rows > kMaxColorPlanes || cols < 1 || cols > kMaxColorPlanes {
+        if !(1..=kMaxColorPlanes).contains(&rows) || !(1..=kMaxColorPlanes).contains(&cols) {
             return Err(matrix_math_error());
         }
         Ok(DngMatrix {
@@ -525,7 +525,7 @@ impl DngVector {
     }
 
     pub fn with_count(count: uint32) -> DngResult<Self> {
-        if count < 1 || count > kMaxColorPlanes {
+        if !(1..=kMaxColorPlanes).contains(&count) {
             return Err(matrix_math_error());
         }
         Ok(DngVector {
@@ -804,7 +804,7 @@ pub fn invert(a: &DngMatrix) -> DngResult<DngMatrix> {
 
     // Compute the pseudo inverse.
     let b = a.transposed()?;
-    Ok(invert(&b.multiply(a)?)?.multiply(&b)?)
+    invert(&b.multiply(a)?)?.multiply(&b)
 }
 
 /// `Invert (A, hint)`.

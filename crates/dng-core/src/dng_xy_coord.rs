@@ -827,8 +827,7 @@ impl DngIlluminantData {
         } else if stream_type == 1 {
             let num_samples = stream.get_uint32()?;
 
-            if num_samples < crate::dng_sdk_limits::kMinSpectrumSamples
-                || num_samples > crate::dng_sdk_limits::kMaxSpectrumSamples
+            if !(crate::dng_sdk_limits::kMinSpectrumSamples..=crate::dng_sdk_limits::kMaxSpectrumSamples).contains(&num_samples)
             {
                 return Err(bad_format()); // "invalid sample count for illuminant spectrum data"
             }

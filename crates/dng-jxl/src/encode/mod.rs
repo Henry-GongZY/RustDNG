@@ -262,8 +262,13 @@ fn quantize_samples(img: &JxlImage, samples: &[Vec<i32>], quality: f32) -> Vec<V
     } else {
         ((1u64 << img.bits) - 1) as f64
     };
-    let step = (((distance as f64 * max_val) / 8.0).round() as i64)
-        .clamp(1, (max_val / 2.0) as i64) as i32;
+    let int_step: i64 = if img.bits == 32 {
+        1
+    } else {
+        (((distance as f64 * max_val) / 8.0).round() as i64)
+            .clamp(1, ((max_val / 2.0) as i64).max(1))
+    };
+    let float_levels: f32 = (256.0 / distance.max(0.05)).clamp(2.0, 65535.0);
 
     samples
         .iter()
@@ -274,7 +279,7 @@ fn quantize_samples(img: &JxlImage, samples: &[Vec<i32>], quality: f32) -> Vec<V
                     .map(|&s| {
                         let f = f32::from_bits(s as u32);
                         if (0.0..=1.0).contains(&f) {
-                            let qv = (f * step as f32).round() / step as f32;
+                            let qv = (f * float_levels).round() / float_levels;
                             qv.to_bits() as i32
                         } else {
                             s
@@ -286,7 +291,7 @@ fn quantize_samples(img: &JxlImage, samples: &[Vec<i32>], quality: f32) -> Vec<V
                 plane
                     .iter()
                     .map(|&s| {
-                        let qv = ((s as i64 + step as i64 / 2) / step as i64) * step as i64;
+                        let qv = ((s as i64 + int_step / 2) / int_step) * int_step;
                         qv.clamp(0, max_i as i64) as i32
                     })
                     .collect()

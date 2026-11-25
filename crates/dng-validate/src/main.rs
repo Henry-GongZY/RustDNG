@@ -57,9 +57,20 @@ fn print_usage() -> i32 {
          Usage:  dng-validate [options] file1.dng ...\n\
          \n\
          Valid options:\n\
-         -v                    Verbose metadata dump\n\
+         -v, --verbose         Verbose metadata dump\n\
          --no-stages           Validate metadata only (no pixel decode)\n\
          --render              Render the image and report final size\n\
+         --threads <n>         Worker thread count for area tasks\n\
+         -1 <base>             Dump stage 1 image to <base>.tif\n\
+         -2 <base>             Dump stage 2 image to <base>.tif\n\
+         -3 <base>             Dump stage 3 image to <base>.tif\n\
+         -cs1..-cs6            Color space (1=sRGB, 2=AdobeRGB, 3=ProPhoto, 4=ColorMatch, 5=Gray1.8, 6=Gray2.2)\n\
+         -csP3 / -cs2020       Color space Display P3 / Rec. 2020\n\
+         -16 / -32             Render output depth (16-bit / 32-bit float)\n\
+         -tif <file>           Write stage 3 image as uncompressed TIFF\n\
+         -dng <file>           Re-save validated negative as uncompressed DNG\n\
+         --ppm <file>          Write rendered image as binary PPM\n\
+         -h, --help            Show this help message\n\
          \n"
     );
     1
@@ -128,11 +139,14 @@ fn validate_file(options: &Options, path: &str) -> dng_core::DngResult<()> {
         // -1/-2/-3 stage dumps (C++ dng_validate parity: uncompressed
         // TIFF, piRGB for >= 3 planes, piBlackIsZero otherwise).
 
-        let dump_stage = |target: &Option<String>, name: &str, image: Option<&dng_core::ImageRef>| {
+        let dump_stage = |target: &Option<String>,
+                          name: &str,
+                          image: Option<&dng_core::ImageRef>|
+         -> dng_core::DngResult<()> {
             if let (Some(base), Some(img)) = (target, image) {
                 let path = format!("{base}.tif");
 
-                let img = img.read().unwrap();
+                let img = img.read().map_err(|_| dng_core::program_error())?;
 
                 let photometric = if img.planes() >= 3 {
                     dng_core::dng_tag_values::piRGB
@@ -140,27 +154,25 @@ fn validate_file(options: &Options, path: &str) -> dng_core::DngResult<()> {
                     dng_core::dng_tag_values::piBlackIsZero
                 };
 
-                let mut out_stream =
-                    DngFileStream::open_write(Path::new(&path)).unwrap();
+                let mut out_stream = DngFileStream::open_write(Path::new(&path))?;
 
                 let mut writer = dng_sdk::dng_image_writer::DngImageWriter::new();
 
-                writer
-                    .write_tiff(
-                        &mut out_stream,
-                        &*img,
-                        &dng_sdk::dng_image_writer::TiffWriteOptions {
-                            photometric,
-                            compression: dng_core::dng_tag_values::ccUncompressed,
-                            icc_profile: None,
-                            software: Some("RustDNG dng-validate"),
-                            metadata: None,
-                        },
-                    )
-                    .unwrap();
+                writer.write_tiff(
+                    &mut out_stream,
+                    &*img,
+                    &dng_sdk::dng_image_writer::TiffWriteOptions {
+                        photometric,
+                        compression: dng_core::dng_tag_values::ccUncompressed,
+                        icc_profile: None,
+                        software: Some("RustDNG dng-validate"),
+                        metadata: None,
+                    },
+                )?;
 
                 println!("  dumped {name} to {}", path);
             }
+            Ok(())
         };
 
 
@@ -173,7 +185,7 @@ fn validate_file(options: &Options, path: &str) -> dng_core::DngResult<()> {
 
         // C++ dng_validate dumps stage 1 right after the read.
 
-        dump_stage(&options.dump_stage1, "stage1", negative.stage1_image());
+        dump_stage(&options.dump_stage1, "stage1", negative.stage1_image())?;
 
         negative.validate_raw_image_digest(&mut host)?;
 
@@ -186,7 +198,7 @@ fn validate_file(options: &Options, path: &str) -> dng_core::DngResult<()> {
 
         // C++ dng_validate dumps stage 2 right after the linearization.
 
-        dump_stage(&options.dump_stage2, "stage2", negative.stage2_image());
+        dump_stage(&options.dump_stage2, "stage2", negative.stage2_image())?;
 
         negative
             .build_stage3_image(&mut host, -1)
@@ -197,7 +209,7 @@ fn validate_file(options: &Options, path: &str) -> dng_core::DngResult<()> {
 
         // C++ dng_validate dumps stage 3 right after the demosaic.
 
-        dump_stage(&options.dump_stage3, "stage3", negative.stage3_image());
+        dump_stage(&options.dump_stage3, "stage3", negative.stage3_image())?;
 
 
         let describe = |name: &str, image: Option<&dng_core::ImageRef>| {
@@ -224,9 +236,13 @@ fn validate_file(options: &Options, path: &str) -> dng_core::DngResult<()> {
         if options.render {
             let mut render = DngRender::new(&negative)?;
 
+            if options.threads > 1 {
+                render.set_threads(options.threads);
+            }
+
             let pixel_type = if options.render_32bit {
                 dng_core::dng_tag_types::ttFloat
-            } else if options.render_16bit || options.render_32bit {
+            } else if options.render_16bit {
                 dng_core::dng_tag_types::ttShort
             } else {
                 dng_core::dng_tag_types::ttByte
@@ -251,7 +267,7 @@ fn validate_file(options: &Options, path: &str) -> dng_core::DngResult<()> {
             };
 
             render.set_final_space(
-                space.matrix_from_pcs().clone(),
+                *space.matrix_from_pcs(),
                 space.gamma_function(),
                 space.is_monochrome(),
             );
@@ -282,9 +298,12 @@ fn validate_file(options: &Options, path: &str) -> dng_core::DngResult<()> {
     // otherwise).
 
     if let Some(tif_path) = &options.out_tif {
-        let stage3 = negative.stage3_image().expect("stage3 image").clone();
+        let stage3 = negative
+            .stage3_image()
+            .ok_or_else(dng_core::program_error)?
+            .clone();
 
-        let stage3_img = stage3.read().unwrap();
+        let stage3_img = stage3.read().map_err(|_| dng_core::program_error())?;
 
         let photometric = if stage3_img.planes() >= 3 {
             dng_core::dng_tag_values::piRGB

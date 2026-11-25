@@ -148,14 +148,13 @@ pub fn parse_container(bytes: &[u8]) -> Result<ParsedContainer, crate::JxlError>
                     xmp = Some(content.clone());
                 }
             }
-            [b'c', b'o', b'l', b'r'] => {
+            [b'c', b'o', b'l', b'r']
                 // colr box: 1-byte method (1 = raw ICC), 3-byte reserved/zero,
                 // then profile data. Per the JXL container spec the ICC
                 // profile starts at offset 4.
-                if content.len() > 4 && content[0] == 1 && icc.is_none() {
+                if content.len() > 4 && content[0] == 1 && icc.is_none() => {
                     icc = Some(content[4..].to_vec());
                 }
-            }
             _ => {}
         }
 
@@ -304,7 +303,7 @@ mod tests {
             let content: Vec<u8> = index
                 .to_be_bytes()
                 .into_iter()
-                .chain(part.into_iter())
+                .chain(part)
                 .collect();
             let size = (8 + content.len()) as u32;
             bytes.extend_from_slice(&size.to_be_bytes());

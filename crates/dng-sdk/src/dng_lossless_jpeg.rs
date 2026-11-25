@@ -311,7 +311,7 @@ mod tests {
         let row_step = (cols * channels) as int32;
         let col_step = channels as int32;
 
-        let mut enc_mem = dng_core::dng_memory_stream::DngMemoryStream::new();
+        let enc_mem = dng_core::dng_memory_stream::DngMemoryStream::new();
         let mut enc_stream = DngStream::new(Box::new(enc_mem));
         encode_lossless_jpeg(
             src,
@@ -446,7 +446,7 @@ mod tests {
             }
         }
 
-        let mut enc_mem = dng_core::dng_memory_stream::DngMemoryStream::new();
+        let enc_mem = dng_core::dng_memory_stream::DngMemoryStream::new();
         let mut enc_stream = DngStream::new(Box::new(enc_mem));
         encode_lossless_jpeg(&src, rows, cols, channels, 8, row_step, col_step, &mut enc_stream)
             .expect("encode");
@@ -654,14 +654,6 @@ mod tests {
         32 - m.leading_zeros()
     }
 
-    fn mag_bits_of(d: i32) -> u32 {
-        if d >= 0 {
-            d as u32
-        } else {
-            (d.unsigned_abs().wrapping_sub(1)) & ((1u32 << bits_of(d)) - 1)
-        }
-    }
-
     /// bug16 flag handling: s=16 coded symbol.
     #[test]
     fn hand_built_bug16() {
@@ -810,9 +802,9 @@ mod tests {
         //        ch1 d → p1 += d → [0],[1] = p1; ch2 d → p2 += d → [0],[1] = p2.
         // col 2: same again.
 
-        let p0_vals = [16384i32, 16390, 16400, 16410];
-        let p1_final = 16500i32;
-        let p2_final = 16520i32;
+        let _p0_vals = [16384i32, 16390, 16400, 16410];
+        let _p1_final = 16500i32;
+        let _p2_final = 16520i32;
 
         // Luminance diffs: 6 (s=3), 10 (s=4), 10, 10.
         // Chroma diffs: p1: 116 (s=7); p2: 136 (s=8); second col: 0 (s=0).
@@ -1019,7 +1011,7 @@ mod tests {
     #[test]
     fn encoder_stream_structure() {
         let src = vec![1u16, 2, 3, 4];
-        let mut enc_mem = dng_core::dng_memory_stream::DngMemoryStream::new();
+        let enc_mem = dng_core::dng_memory_stream::DngMemoryStream::new();
         let mut enc_stream = DngStream::new(Box::new(enc_mem));
         encode_lossless_jpeg(&src, 1, 4, 1, 8, 4, 1, &mut enc_stream).expect("encode");
         let encoded = enc_stream.as_memory_block().unwrap().buffer().to_vec();

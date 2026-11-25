@@ -54,7 +54,7 @@ pub fn check_tag_count(
 
 /// `CheckColorImage (parentCode, tagCode, colorPlanes)`.
 pub fn check_color_image(_parent_code: uint32, _tag_code: uint32, color_planes: uint32) -> bool {
-    color_planes >= 3 && color_planes <= kMaxColorPlanes
+    (3..=kMaxColorPlanes).contains(&color_planes)
 }
 
 /// `CheckMainIFD (parentCode, tagCode, newSubFileType)`.

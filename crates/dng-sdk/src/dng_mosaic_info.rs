@@ -23,13 +23,13 @@
 
 use dng_core::{
     max_int32, max_uint32, min_int32, min_uint32, round_int32_f64, round_uint32_f64,
-    DngHost, DngMatrix, DngMatrix3by3, DngPoint, DngRect, DngResult, DngStream, ImageRef,
+    DngHost, DngMatrix3by3, DngPoint, DngRect, DngResult, DngStream, ImageRef,
     int32, real32, real64, uint32, uint8, uint16,
 };
 use dng_core::dng_utils::abs_int32;
 use dng_core::dng_area_task::{DngAreaTask, DngFilterTaskBase};
 use dng_core::dng_bottlenecks::{bilinear_row16, bilinear_row32};
-use dng_core::dng_image::{DngImage, EdgeOption};
+use dng_core::dng_image::EdgeOption;
 use dng_core::dng_pixel_buffer::DngPixelBuffer;
 use dng_core::dng_sdk_limits::{kMaxCFAPattern, kMaxColorPlanes};
 use dng_core::dng_tag_types::{ttFloat, ttShort};
@@ -209,16 +209,6 @@ impl DngBilinearPattern {
             pat_cols: 0,
             kernel: vec![vec![DngBilinearKernel::new(); Self::K_MAX_PATTERN]; Self::K_MAX_PATTERN],
         }
-    }
-
-    fn delta_row(&self, row: uint32, delta: int32) -> uint32 {
-        // Potential overflow in the C++ conversion is intentional and wraps;
-        // emulate with wrapping arithmetic.
-        (row.wrapping_add(self.pat_rows).wrapping_add(delta as uint32)) % self.pat_rows
-    }
-
-    fn delta_col(&self, col: uint32, delta: int32) -> uint32 {
-        (col.wrapping_add(self.pat_cols).wrapping_add(delta as uint32)) % self.pat_cols
     }
 
     fn linear_weight1(d1: int32, d2: int32) -> real32 {
@@ -861,8 +851,6 @@ struct DngFastInterpolator {
     base: DngFilterTaskBase,
 
     info_cfa_pattern_size: DngPoint,
-    info_cfa_pattern: [[uint8; kMaxCFAPattern as usize]; kMaxCFAPattern as usize],
-    info_cfa_plane_color: [uint8; kMaxColorPlanes as usize],
     info_color_planes: uint32,
 
     down_scale: DngPoint,
@@ -918,8 +906,6 @@ impl DngFastInterpolator {
         DngFastInterpolator {
             base,
             info_cfa_pattern_size: info.cfa_pattern_size,
-            info_cfa_pattern: info.cfa_pattern,
-            info_cfa_plane_color: info.cfa_plane_color,
             info_color_planes: info.color_planes,
             down_scale,
             filter_color,
@@ -980,8 +966,8 @@ impl DngFastInterpolator {
             let mut s_row_index = src_base0
                 + ((dst_row - dst_area.t) as usize) * (cell_rows as usize) * (src_row_step as usize);
 
-            let mut d_index = dst_base0 + ((dst_row - dst_area.t) as usize) * (dst_buffer.row_step as usize)
-                + ((dst_area.l - dst_area.l) as usize);
+            let mut d_index =
+                dst_base0 + ((dst_row - dst_area.t) as usize) * (dst_buffer.row_step as usize);
 
             let mut src_col_phase1: uint32 = 0;
             let mut src_col_phase2: uint32 = 0;
@@ -1199,8 +1185,8 @@ impl DngMosaicInfo {
         // Copy CFA pattern.
 
         self.cfa_pattern_size = DngPoint::new(
-            raw_ifd.cfa_repeat_pattern_cols as int32,
             raw_ifd.cfa_repeat_pattern_rows as int32,
+            raw_ifd.cfa_repeat_pattern_cols as int32,
         );
 
         debug_assert!(

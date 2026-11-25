@@ -61,7 +61,7 @@ pub const kMaxStage3BlackLevelNormalized: real64 = 0.2;
 pub const kMaxProfileGainTableMapPoints: uint32 = 16777216;
 
 /// Minimum and maximum gain values in a ProfileGainTableMap.
-pub const kProfileGainTableMap_MinGainValue: real32 = 0.000244140625; // 1 / 4096
+pub const kProfileGainTableMap_MinGainValue: real32 = 0.000_244_140_63; // 1 / 4096
 pub const kProfileGainTableMap_MaxGainValue: real32 = 4096.0;
 
 /// Minimum and maximum gamma parameter value in a ProfileGainTableMap2.

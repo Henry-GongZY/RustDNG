@@ -36,30 +36,34 @@ use dng_core::dng_host::DngHost;
 use dng_core::dng_image::DngImage;
 use dng_core::dng_pixel_buffer::{DngPixelBuffer, PixelData};
 use dng_core::dng_rect::DngRect;
-use dng_core::dng_rational::DngURational;
+use dng_core::dng_rational::{DngSRational, DngURational};
 use dng_core::dng_stream::DngStream;
 use dng_core::dng_string::DngString;
 use dng_core::dng_tag_types::{ttByte, ttFloat, ttLong, ttShort, ttUndefined};
 use dng_core::dng_tag_values::{
     ccDeflate, ccJXL, ccJPEG, ccLossyJPEG, ccUncompressed, cpFloatingPoint, sfPreviewImage,
-    cpHorizontalDifference, cpNullPredictor, pcInterleaved, sfFloatingPoint,
+    cpHorizontalDifference, cpNullPredictor, pcInterleaved, piCFA, piLinearRaw, sfFloatingPoint,
     sfUnsignedInteger, dngVersion_1_1_0_0, dngVersion_1_4_0_0, dngVersion_1_5_0_0,
     dngVersion_1_6_0_0, dngVersion_1_7_0_0,
 };
 use dng_core::dng_tags::{
-    tcActiveArea, tcAsShotNeutral, tcAsShotWhiteXY, tcBitsPerSample, tcBlackLevel,
-    tcCFAPattern, tcColorimetricReference, tcCompression, tcDefaultCropOrigin,
-    tcDefaultCropSize, tcDNGBackwardVersion, tcDNGVersion, tcExifIFD,
+    tcActiveArea, tcAnalogBalance, tcAsShotNeutral, tcAsShotWhiteXY, tcBaselineExposure,
+    tcBayerGreenSplit, tcBitsPerSample, tcBlackLevel, tcCalibrationIlluminant1,
+    tcCalibrationIlluminant2, tcCameraCalibration1, tcCameraCalibration2, tcCFALayout,
+    tcCFAPattern, tcCFAPlaneColor, tcCFARepeatPatternDim, tcColorMatrix1, tcColorMatrix2,
+    tcColorimetricReference, tcCompression, tcDefaultCropOrigin, tcDefaultCropSize,
+    tcDNGBackwardVersion, tcDNGVersion, tcExifIFD, tcForwardMatrix1, tcForwardMatrix2,
     tcImageDescription, tcImageLength, tcImageWidth, tcIPTC_NAA, tcMaskedAreas,
     tcNewSubFileType, tcNoiseProfile, tcOpcodeList1, tcOpcodeList2, tcOpcodeList3,
     tcOrientation, tcPhotometricInterpretation, tcPlanarConfiguration, tcPredictor,
-    tcProfileName, tcRawDataUniqueID, tcSampleFormat, tcSamplesPerPixel, tcSoftware,
-    tcStripByteCounts, tcStripOffsets, tcSubIFDs, tcTileByteCounts, tcTileLength,
-    tcTileOffsets, tcTileWidth, tcWhiteLevel,
+    tcProfileGainTableMap, tcProfileGainTableMap2, tcProfileName, tcRawDataUniqueID,
+    tcSampleFormat, tcSamplesPerPixel, tcShadowScale, tcSoftware, tcStripByteCounts,
+    tcStripOffsets, tcSubIFDs, tcTileByteCounts, tcTileLength, tcTileOffsets, tcTileWidth,
+    tcUniqueCameraModel, tcWhiteLevel,
 };
 use dng_core::dng_tiff_directory::{
-    TagBigUints, TagOwnedDataPtr, TagString, TagURationalPtr, TagUint16, TagUint16Ptr,
-    TagUint32, TagUint32Ptr,
+    TagBigUints, TagOwnedDataPtr, TagSRationalPtr, TagString, TagURationalPtr, TagUint16,
+    TagUint16Ptr, TagUint32, TagUint32Ptr,
 };
 use dng_core::dng_types::{int32, real32, real64, uint32, uint64, uint8, uint16};
 use dng_core::dng_utils::max_uint32;
@@ -67,16 +71,6 @@ use dng_core::DngResult;
 
 use crate::dng_camera_profile::DngCameraProfileId;
 use crate::dng_negative::DngNegative;
-
-// Tag codes not yet present in dng-core's dng_tags (Agent A's module);
-// defined here with their spec values until the crate-level constants land.
-
-/// `tcUniqueName` (50708).
-const tcUniqueName: uint32 = 50708;
-/// `tcCFARepeatPatternRows` (50810).
-const tcCFARepeatPatternRows: uint32 = 50810;
-/// `tcCFARepeatPatternCols` (50811).
-const tcCFARepeatPatternCols: uint32 = 50811;
 
 // ---------------------------------------------------------------------------
 // Tag construction helpers
@@ -139,6 +133,23 @@ fn urational_from_real64(x: real64) -> DngURational {
     r.set_real64(x, 0);
 
     r
+}
+
+fn srational_from_real64(x: real64) -> DngSRational {
+    let mut r = DngSRational::new(0, 1);
+    r.set_real64(x, 10000);
+    r
+}
+
+fn srational_matrix_tag(code: uint32, matrix: &dng_core::DngMatrix) -> TagSRationalPtr {
+    let mut data = Vec::with_capacity((matrix.rows() * matrix.cols()) as usize);
+    for r in 0..matrix.rows() {
+        for c in 0..matrix.cols() {
+            let sr = srational_from_real64(matrix.get(r as usize, c as usize));
+            data.push((sr.n, sr.d));
+        }
+    }
+    TagSRationalPtr::new(code as uint16, data)
 }
 
 // ---------------------------------------------------------------------------
@@ -614,9 +625,12 @@ impl DngImageWriter {
             } else {
                 sfUnsignedInteger
             };
-            // C++ WriteDNG: raw non-CFA images are always piLinearRaw
-            // (dng_image_writer.cpp sets piCFA for mosaics elsewhere).
-            raw_ifd_info.photometric_interpretation = 34892; // piLinearRaw
+            let is_cfa = negative
+                .get_mosaic_info()
+                .map(|m| m.is_color_filter_array())
+                .unwrap_or(false)
+                && raw_ifd_info.samples_per_pixel == 1;
+            raw_ifd_info.photometric_interpretation = if is_cfa { piCFA } else { piLinearRaw };
 
             Self::set_encode_settings_for_ifd(
                 &*src,
@@ -624,6 +638,20 @@ impl DngImageWriter {
                 max_backward_version,
                 &mut raw_ifd_info,
             )?;
+
+            if !uncompressed && raw_lossy_compressed_code == Some(ccJXL) {
+                raw_ifd_info.compression = ccJXL;
+                raw_ifd_info.predictor = cpNullPredictor;
+                raw_ifd_info.set_single_strip();
+            } else if !uncompressed
+                && raw_lossy_compressed_code == Some(ccLossyJPEG)
+                && src.pixel_type() == dng_core::dng_tag_types::ttByte
+            {
+                raw_ifd_info.compression = ccLossyJPEG;
+                raw_ifd_info.predictor = cpNullPredictor;
+                raw_ifd_info.set_single_strip();
+            }
+            self.compression = raw_ifd_info.compression;
         }
 
         // ------------------------------------------------------------------
@@ -670,7 +698,7 @@ impl DngImageWriter {
 
         let unique_name = self.make_unique_name(negative);
 
-        main_ifd.add(Box::new(string_tag(tcUniqueName, unique_name)));
+        main_ifd.add(Box::new(string_tag(tcUniqueCameraModel, unique_name)));
 
         // Orientation (IFD0).
 
@@ -744,6 +772,44 @@ impl DngImageWriter {
 
         let big_table_payloads =
             self.write_big_table_tags(&mut main_ifd, metadata)?;
+
+        // ProfileGainTableMap / ProfileGainTableMap2 (DNG 1.6 / 1.7).
+
+        if negative.has_profile_gain_table_map() {
+            let pgtm = negative.profile_gain_table_map()?;
+            let gtm_mem = dng_core::dng_memory_stream::DngMemoryStream::new();
+            let mut gtm_stream = gtm_mem.stream();
+            gtm_stream.set_big_endian(false);
+
+            let is_v1_defaults = pgtm.data_type() == 3
+                && pgtm.gamma() == 1.0
+                && pgtm.gain_min() == 1.0
+                && pgtm.gain_max() == 1.0;
+
+            if is_v1_defaults {
+                pgtm.put_stream(&mut gtm_stream, false)?;
+                gtm_stream.flush()?;
+                gtm_stream.set_read_position(0)?;
+                let gtm_len = gtm_stream.length() as uint32;
+                let bytes = gtm_stream.get(gtm_len)?;
+                raw_ifd.add(Box::new(owned_tag(
+                    tcProfileGainTableMap,
+                    ttUndefined,
+                    bytes,
+                )));
+            } else {
+                pgtm.put_stream(&mut gtm_stream, true)?;
+                gtm_stream.flush()?;
+                gtm_stream.set_read_position(0)?;
+                let gtm_len = gtm_stream.length() as uint32;
+                let bytes = gtm_stream.get(gtm_len)?;
+                main_ifd.add(Box::new(owned_tag(
+                    tcProfileGainTableMap2,
+                    ttUndefined,
+                    bytes,
+                )));
+            }
+        }
 
         // Opcode lists (1/2 belong to the raw IFD; 3 to IFD0).
 
@@ -822,7 +888,41 @@ impl DngImageWriter {
             )));
         }
 
-        // Profile name (the full profile_tag_set is a scope note).
+        // Color calibration & profile tags.
+
+        if negative.color_channels() > 1 {
+            let mut ab_values: Vec<(uint32, uint32)> = Vec::new();
+            for ch in 0..negative.color_channels() {
+                let r = urational_from_real64(negative.analog_balance(ch));
+                ab_values.push((r.n, r.d));
+            }
+            if !ab_values.is_empty() {
+                main_ifd.add(Box::new(urationals_tag(tcAnalogBalance, ab_values)));
+            }
+
+            if negative.camera_calibration1().not_empty() {
+                main_ifd.add(Box::new(srational_matrix_tag(
+                    tcCameraCalibration1,
+                    negative.camera_calibration1(),
+                )));
+            }
+            if negative.camera_calibration2().not_empty() {
+                main_ifd.add(Box::new(srational_matrix_tag(
+                    tcCameraCalibration2,
+                    negative.camera_calibration2(),
+                )));
+            }
+        }
+
+        {
+            let be = srational_from_real64(negative.baseline_exposure());
+            main_ifd.add(Box::new(TagSRationalPtr::new(
+                tcBaselineExposure as uint16,
+                vec![(be.n, be.d)],
+            )));
+            let ss = urational_from_real64(negative.shadow_scale());
+            main_ifd.add(Box::new(urationals_tag(tcShadowScale, vec![(ss.n, ss.d)])));
+        }
 
         {
             let mut profile = crate::dng_camera_profile::DngCameraProfile::new();
@@ -833,10 +933,48 @@ impl DngImageWriter {
                 true,
                 None,
             ) {
-                main_ifd.add(Box::new(string_tag(
-                    tcProfileName,
-                    profile.name().clone(),
-                )));
+                if !profile.name().is_empty() {
+                    main_ifd.add(Box::new(string_tag(
+                        tcProfileName,
+                        profile.name().clone(),
+                    )));
+                }
+                if profile.calibration_illuminant1() != 0 {
+                    main_ifd.add(Box::new(TagUint16::new(
+                        tcCalibrationIlluminant1 as uint16,
+                        profile.calibration_illuminant1() as uint16,
+                    )));
+                }
+                if profile.color_matrix1().not_empty() {
+                    main_ifd.add(Box::new(srational_matrix_tag(
+                        tcColorMatrix1,
+                        profile.color_matrix1(),
+                    )));
+                }
+                if profile.calibration_illuminant2() != 0 {
+                    main_ifd.add(Box::new(TagUint16::new(
+                        tcCalibrationIlluminant2 as uint16,
+                        profile.calibration_illuminant2() as uint16,
+                    )));
+                }
+                if profile.color_matrix2().not_empty() {
+                    main_ifd.add(Box::new(srational_matrix_tag(
+                        tcColorMatrix2,
+                        profile.color_matrix2(),
+                    )));
+                }
+                if profile.forward_matrix1().not_empty() {
+                    main_ifd.add(Box::new(srational_matrix_tag(
+                        tcForwardMatrix1,
+                        profile.forward_matrix1(),
+                    )));
+                }
+                if profile.forward_matrix2().not_empty() {
+                    main_ifd.add(Box::new(srational_matrix_tag(
+                        tcForwardMatrix2,
+                        profile.forward_matrix2(),
+                    )));
+                }
             }
         }
 
@@ -896,29 +1034,40 @@ impl DngImageWriter {
         // Mosaic tags.
 
         if let Some(mosaic) = negative.get_mosaic_info() {
-            let repeat_rows = mosaic.cfa_pattern_size.v.max(1) as uint32;
-            let repeat_cols = mosaic.cfa_pattern_size.h.max(1) as uint32;
+            if mosaic.is_color_filter_array() && raw_ifd_info.photometric_interpretation == piCFA {
+                let repeat_rows = mosaic.cfa_pattern_size.v.max(1) as uint32;
+                let repeat_cols = mosaic.cfa_pattern_size.h.max(1) as uint32;
 
-            if repeat_rows > 1 || repeat_cols > 1 {
-                raw_ifd.add(Box::new(TagUint16::new(
-                    tcCFARepeatPatternRows as uint16,
-                    repeat_rows as uint16,
-                )));
-
-                raw_ifd.add(Box::new(TagUint16::new(
-                    tcCFARepeatPatternCols as uint16,
-                    repeat_cols as uint16,
+                raw_ifd.add(Box::new(u16s_tag(
+                    tcCFARepeatPatternDim,
+                    vec![repeat_rows as uint16, repeat_cols as uint16],
                 )));
 
                 let mut pattern: Vec<uint8> = Vec::new();
-
                 for row in 0..repeat_rows as usize {
                     for col in 0..repeat_cols as usize {
                         pattern.push(mosaic.cfa_pattern[row][col]);
                     }
                 }
-
                 raw_ifd.add(Box::new(owned_tag(tcCFAPattern, ttByte, pattern)));
+
+                let plane_colors: Vec<uint8> =
+                    mosaic.cfa_plane_color[..mosaic.color_planes as usize].to_vec();
+                if !plane_colors.is_empty() {
+                    raw_ifd.add(Box::new(owned_tag(tcCFAPlaneColor, ttByte, plane_colors)));
+                }
+
+                raw_ifd.add(Box::new(TagUint16::new(
+                    tcCFALayout as uint16,
+                    mosaic.cfa_layout as uint16,
+                )));
+
+                if mosaic.bayer_green_split != 0 {
+                    raw_ifd.add(Box::new(TagUint32::new(
+                        tcBayerGreenSplit as uint16,
+                        mosaic.bayer_green_split,
+                    )));
+                }
             }
         }
 
@@ -1135,7 +1284,7 @@ impl DngImageWriter {
         // file-stream output correct).
 
         let encoded: Vec<uint8> = {
-            let mut sink = dng_core::dng_memory_stream::DngMemoryStream::new();
+            let sink = dng_core::dng_memory_stream::DngMemoryStream::new();
 
             let mut encode_stream = sink.stream();
 
@@ -1275,11 +1424,41 @@ impl DngImageWriter {
 
                 let pixel_type = image.pixel_type();
 
-                if pixel_type == ttFloat {
+                if pixel_type == dng_core::dng_tag_types::ttByte {
+                    let mut buffer = DngPixelBuffer::with_planar_config(
+                        bounds,
+                        0,
+                        image.planes(),
+                        ttByte,
+                        pcInterleaved,
+                        PixelData::U8(vec![
+                            0u8;
+                            bounds.w() as usize * bounds.h() as usize * image.planes() as usize
+                        ]),
+                    )?;
+                    image.get(&mut buffer, dng_core::dng_image::EdgeNone, 0, 0)?;
+                    stream.put(buffer.as_u8_slice().unwrap())?;
+                } else if pixel_type == ttFloat {
                     let floats = image_samples_f32(image, bounds)?;
 
                     for f in &floats {
                         stream.put_uint32(f.to_bits())?;
+                    }
+                } else if pixel_type == dng_core::dng_tag_types::ttLong {
+                    let mut buffer = DngPixelBuffer::with_planar_config(
+                        bounds,
+                        0,
+                        image.planes(),
+                        dng_core::dng_tag_types::ttLong,
+                        pcInterleaved,
+                        PixelData::U32(vec![
+                            0u32;
+                            bounds.w() as usize * bounds.h() as usize * image.planes() as usize
+                        ]),
+                    )?;
+                    image.get(&mut buffer, dng_core::dng_image::EdgeNone, 0, 0)?;
+                    for v in buffer.as_u32_slice().unwrap() {
+                        stream.put_uint32(*v)?;
                     }
                 } else {
                     let samples = image_samples_u16(image, bounds)?;
@@ -1325,6 +1504,24 @@ impl DngImageWriter {
                             bytes_per_sample,
                         ));
                     }
+                } else if image.pixel_type() == dng_core::dng_tag_types::ttByte {
+                    let planes = image.planes() as usize;
+                    let cols = bounds.w() as usize * planes;
+                    let mut buffer = DngPixelBuffer::with_planar_config(
+                        bounds,
+                        0,
+                        image.planes(),
+                        ttByte,
+                        pcInterleaved,
+                        PixelData::U8(vec![0u8; bounds.h() as usize * cols]),
+                    )?;
+                    image.get(&mut buffer, dng_core::dng_image::EdgeNone, 0, 0)?;
+                    let samples = buffer.as_u8_slice().unwrap();
+                    for row in 0..bounds.h() as usize {
+                        let mut row_bytes = samples[row * cols..(row + 1) * cols].to_vec();
+                        encode_delta_bytes(&mut row_bytes, bounds.w() as int32, planes as int32);
+                        raw.extend_from_slice(&row_bytes);
+                    }
                 } else {
                     // cpHorizontalDifference (16-bit): delta vs the previous
                     // sample in the row (LE).
@@ -1368,33 +1565,107 @@ impl DngImageWriter {
                 )?;
             }
 
-            x if x == ccJXL => {
-                // Encode via the dng-jxl crate (modular, lossless).
+            x if x == ccLossyJPEG => {
+                if image.pixel_type() != dng_core::dng_tag_types::ttByte {
+                    return Err(dng_core::DngError::Unsupported(
+                        "Lossy JPEG encoding requires 8-bit ttByte pixel data".into(),
+                    ));
+                }
 
-                let floats = image_samples_f32(image, bounds)?;
+                let planes = image.planes();
+                let total = bounds.w() as usize * bounds.h() as usize * planes as usize;
+                let mut buffer = DngPixelBuffer::with_planar_config(
+                    bounds,
+                    0,
+                    planes,
+                    ttByte,
+                    pcInterleaved,
+                    PixelData::U8(vec![0u8; total]),
+                )?;
+                image.get(&mut buffer, dng_core::dng_image::EdgeNone, 0, 0)?;
+
+                let photometric = if planes == 1 {
+                    dng_jpeg::Photometric::Gray
+                } else if planes == 3 {
+                    dng_jpeg::Photometric::RGB
+                } else {
+                    return Err(bad_format());
+                };
+
+                let jpeg_img = dng_jpeg::JpegImage::new(
+                    image.width(),
+                    image.height(),
+                    planes,
+                    8,
+                    buffer.as_u8_slice().unwrap().to_vec(),
+                    photometric,
+                )
+                .map_err(|e| dng_core::DngError::Unsupported(format!("JPEG setup failed: {e}")))?;
+
+                let encoded = dng_jpeg::encode_jpeg(
+                    &jpeg_img,
+                    &dng_jpeg::JpegEncodeOptions {
+                        quality: 90,
+                        subsampling: if planes == 1 {
+                            dng_jpeg::JpegSubsampling::Gray
+                        } else {
+                            dng_jpeg::JpegSubsampling::S420
+                        },
+                        ..Default::default()
+                    },
+                )
+                .map_err(|e| dng_core::DngError::Unsupported(format!("JPEG encode failed: {e}")))?;
+
+                stream.put(&encoded)?;
+            }
+
+            x if x == ccJXL => {
+                // Encode via the dng-jxl crate at the image's native bit depth.
+                let planes = image.planes();
+                let pixel_type = image.pixel_type();
+
+                let (bits, is_float, data) = if pixel_type == dng_core::dng_tag_types::ttByte {
+                    let total = bounds.w() as usize * bounds.h() as usize * planes as usize;
+                    let mut buffer = DngPixelBuffer::with_planar_config(
+                        bounds,
+                        0,
+                        planes,
+                        ttByte,
+                        pcInterleaved,
+                        PixelData::U8(vec![0u8; total]),
+                    )?;
+                    image.get(&mut buffer, dng_core::dng_image::EdgeNone, 0, 0)?;
+                    (8u32, false, buffer.as_u8_slice().unwrap().to_vec())
+                } else if pixel_type == ttFloat {
+                    let floats = image_samples_f32(image, bounds)?;
+                    let mut data = Vec::with_capacity(floats.len() * 4);
+                    for f in &floats {
+                        data.extend_from_slice(&f.to_le_bytes());
+                    }
+                    (32u32, true, data)
+                } else {
+                    let samples = image_samples_u16(image, bounds)?;
+                    let mut data = Vec::with_capacity(samples.len() * 2);
+                    for s in &samples {
+                        data.extend_from_slice(&s.to_le_bytes());
+                    }
+                    (16u32, false, data)
+                };
 
                 let jxl_image = dng_jxl::JxlImage {
                     width: image.width(),
                     height: image.height(),
-                    channels: image.planes(),
-                    bits: 32,
-                    data: {
-                        let mut data = Vec::with_capacity(floats.len() * 4);
-
-                        for f in &floats {
-                            data.extend_from_slice(&f.to_le_bytes());
-                        }
-
-                        data
-                    },
+                    channels: planes,
+                    bits,
+                    data,
                 };
 
                 let opts = dng_jxl::JxlEncodeOptions {
                     quality: 100.0,
                     effort: 7,
-                    bits_per_sample: 32,
-                    is_float: true,
-                    channels: image.planes(),
+                    bits_per_sample: bits,
+                    is_float,
+                    channels: planes,
                     exif: None,
                     xmp: None,
                     icc: None,
@@ -1503,54 +1774,6 @@ pub fn min_backward_version_for_compression(compression: uint32) -> uint32 {
     }
 }
 
-/// Patch a u64 tag value inside an emitted IFD (the port's replacement for
-/// the mutable `dng_basic_tag_set` entries).  `ifd_offset` points at the IFD
-/// entry count; the function walks the entries looking for `tag_code`.
-fn patch_offset_in_ifd(
-    stream: &mut DngStream,
-    ifd_offset: uint64,
-    tag_code: uint32,
-    value: uint64,
-) -> DngResult<()> {
-    stream.set_read_position(ifd_offset)?;
-
-    let entry_count = stream.get_uint16()? as uint64;
-
-    let entries_offset = ifd_offset + 2;
-
-    for index in 0..entry_count {
-        let entry_offset = entries_offset + index * 12;
-
-        stream.set_read_position(entry_offset)?;
-
-        let code = stream.get_uint16()?;
-
-        if code as uint32 == tag_code {
-            let tag_type = stream.get_uint16()?;
-
-            let _count = stream.get_uint32()?;
-
-            if tag_type == dng_core::dng_tag_types::ttLong8 as uint16 {
-                // Value is inline (8 bytes).
-
-                stream.set_write_position(entry_offset + 8)?;
-
-                stream.put_uint64(value)?;
-            } else if tag_type == ttLong as uint16 {
-                // Value is inline (4 bytes).
-
-                stream.set_write_position(entry_offset + 8)?;
-
-                stream.put_uint32(value as uint32)?;
-            }
-
-            return Ok(());
-        }
-    }
-
-    Ok(())
-}
-
 // Keep the types referenced for C++ parity (the writer's full surface).
 #[allow(unused)]
 fn _type_witness(_x: Option<(int32, real64, real32, DngURational)>) {}
@@ -1594,7 +1817,7 @@ mod tests {
             for col in 0..width as int32 {
                 let value = (((row as uint32) * width + col as uint32) * 997 % 65535) as uint16;
 
-                let mut buffer = DngPixelBuffer::with_planar_config(
+                let buffer = DngPixelBuffer::with_planar_config(
                     DngRect::from_corners(row, col, row + 1, col + 1),
                     0,
                     1,
@@ -1614,7 +1837,7 @@ mod tests {
 
         // Write the DNG.
 
-        let mut memory = dng_core::dng_memory_stream::DngMemoryStream::new();
+        let memory = dng_core::dng_memory_stream::DngMemoryStream::new();
 
         let mut stream = memory.stream();
 
@@ -1690,7 +1913,7 @@ mod tests {
             for col in 0..width as int32 {
                 let value = (((row as uint32) * width + col as uint32) * 997 % 65535) as uint16;
 
-                let mut buffer = DngPixelBuffer::with_planar_config(
+                let buffer = DngPixelBuffer::with_planar_config(
                     DngRect::from_corners(row, col, row + 1, col + 1),
                     0,
                     1,
@@ -1729,7 +1952,7 @@ mod tests {
                 for row in 0..height as int32 {
                     for col in 0..width as int32 {
                         let v = ((row * width as int32 + col) as f32) * 0.25 - 1.0;
-                        let mut buffer = DngPixelBuffer::with_planar_config(
+                        let buffer = DngPixelBuffer::with_planar_config(
                             DngRect::from_corners(row, col, row + 1, col + 1),
                             0,
                             1,
@@ -3075,7 +3298,7 @@ impl DngImageWriter {
         };
 
         let compression = match options.compression {
-            c if c == ccUncompressed || c == ccDeflate => c,
+            c if c == ccUncompressed || c == ccDeflate || c == ccLossyJPEG || c == ccJXL => c,
             other => {
                 return Err(dng_core::DngError::Unsupported(format!(
                     "TIFF compression {other} not supported (PORT-NOTE)"
@@ -3101,7 +3324,7 @@ impl DngImageWriter {
                 };
             }
 
-            let mut sink = dng_core::dng_memory_stream::DngMemoryStream::new();
+            let sink = dng_core::dng_memory_stream::DngMemoryStream::new();
 
             let mut encode_stream = sink.stream();
 
@@ -3157,6 +3380,13 @@ impl DngImageWriter {
             )));
         }
 
+        if pixel_type == ttFloat {
+            main_ifd.add(Box::new(TagUint16Ptr::new(
+                tcSampleFormat as uint16,
+                vec![sfFloatingPoint as uint16; planes as usize],
+            )));
+        }
+
         if planes > 1 {
             main_ifd.add(Box::new(TagUint16::new(
                 tcSamplesPerPixel as uint16,
@@ -3166,13 +3396,6 @@ impl DngImageWriter {
                 tcPlanarConfiguration as uint16,
                 1, // pcInterleaved
             )));
-
-            if pixel_type == ttFloat {
-                main_ifd.add(Box::new(TagUint16Ptr::new(
-                    tcSampleFormat as uint16,
-                    vec![sfFloatingPoint as uint16; planes as usize],
-                )));
-            }
         }
 
         if let Some(software) = options.software {
@@ -3357,10 +3580,10 @@ mod write_tiff_tests {
         negative.metadata.exif.model = DngString::from_bytes(b"TestModel");
         negative.metadata.exif.exif_version = dng_char4(b'0', b'2', b'3', b'0');
 
-        let mut tiff_bytes: Vec<uint8> = Vec::new();
+        let tiff_bytes: Vec<uint8>;
 
         {
-            let mut memory = dng_core::dng_memory_stream::DngMemoryStream::new();
+            let memory = dng_core::dng_memory_stream::DngMemoryStream::new();
 
             let mut stream = memory.stream();
 

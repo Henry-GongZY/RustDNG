@@ -27,7 +27,6 @@ use dng_core::{
 };
 use dng_core::dng_area_task::DngAreaTask;
 use dng_core::dng_image::{DngConstTileBuffer, DngDirtyTileBuffer};
-use dng_core::dng_pixel_buffer::DngPixelBuffer;
 use dng_core::dng_sdk_limits::{kMaxBlackPattern, kMaxColorPlanes, kMaxMaskedAreas,
                                kMaxStage3BlackLevelNormalized};
 use dng_core::dng_tag_types::{ttByte, ttFloat, ttLong, ttShort};
@@ -1333,6 +1332,7 @@ fn unused_helpers() {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use dng_core::dng_pixel_buffer::DngPixelBuffer;
     use dng_core::dng_simple_image::DngSimpleImage;
     use std::sync::{Arc, RwLock};
 
@@ -1423,7 +1423,7 @@ mod tests {
 
         // Fill source with a ramp.
         {
-            let mut img = src.write().unwrap();
+            let img = src.write().unwrap();
             let area = img.bounds();
             let mut buf = DngPixelBuffer::with_planar_config(
                 area,
@@ -1448,7 +1448,7 @@ mod tests {
         // Check a few destination pixels: value 0..16 maps to itself
         // (black level 0, white level 65535 => scale 1/65535 then
         // multiplied by 65535 in the LUT burn-in).
-        let mut img = dst.write().unwrap();
+        let img = dst.write().unwrap();
         let area = img.bounds();
         let mut buf = DngPixelBuffer::with_planar_config(
             area,
@@ -1484,7 +1484,7 @@ mod tests {
         let dst = make_image(4, 4, 1, ttShort);
 
         {
-            let mut img = src.write().unwrap();
+            let img = src.write().unwrap();
             let area = img.bounds();
             let mut buf = DngPixelBuffer::with_planar_config(
                 area,
@@ -1505,7 +1505,7 @@ mod tests {
 
         info.linearize(&mut host, &mut negative, &src, &dst).unwrap();
 
-        let mut img = dst.write().unwrap();
+        let img = dst.write().unwrap();
         let area = img.bounds();
         let mut buf = DngPixelBuffer::with_planar_config(
             area,

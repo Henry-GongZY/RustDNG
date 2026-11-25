@@ -235,7 +235,7 @@ fn image_info_matches_decode() {
 #[test]
 fn lossy_quality_produces_smaller_or_equal_and_approximate() {
     let img = gradient_u8(64, 64, 3);
-    let lossless = encode_jxl(&img, &JxlEncodeOptions::default()).unwrap();
+    let _lossless = encode_jxl(&img, &JxlEncodeOptions::default()).unwrap();
     let lossy = encode_jxl(
         &img,
         &JxlEncodeOptions {
@@ -257,6 +257,48 @@ fn lossy_quality_produces_smaller_or_equal_and_approximate() {
         .sum::<f64>()
         / dec.data.len() as f64;
     assert!(mae < 32.0, "MAE {mae} too large for q=50");
+}
+
+#[test]
+fn lossy_f32_does_not_panic_and_approximates() {
+    let w = 16u32;
+    let h = 16u32;
+    let mut data = Vec::with_capacity((w * h * 3 * 4) as usize);
+    for y in 0..h {
+        for x in 0..w {
+            let r = (x as f32) / (w as f32 - 1.0);
+            let g = (y as f32) / (h as f32 - 1.0);
+            let b = 0.5f32;
+            data.extend_from_slice(&r.to_le_bytes());
+            data.extend_from_slice(&g.to_le_bytes());
+            data.extend_from_slice(&b.to_le_bytes());
+        }
+    }
+    let img = JxlImage {
+        width: w,
+        height: h,
+        channels: 3,
+        bits: 32,
+        data,
+    };
+    let encoded = encode_jxl(
+        &img,
+        &JxlEncodeOptions {
+            quality: 80.0,
+            bits_per_sample: 32,
+            is_float: true,
+            channels: 3,
+            ..JxlEncodeOptions::default()
+        },
+    )
+    .unwrap();
+    let dec = decode_jxl(&encoded).unwrap();
+    assert!(dec.is_float);
+    for (got_b, exp_b) in dec.data.chunks_exact(4).zip(img.data.chunks_exact(4)) {
+        let got = f32::from_le_bytes([got_b[0], got_b[1], got_b[2], got_b[3]]);
+        let exp = f32::from_le_bytes([exp_b[0], exp_b[1], exp_b[2], exp_b[3]]);
+        assert!((got - exp).abs() < 0.05, "got={got} exp={exp}");
+    }
 }
 
 // ---------------------------------------------------------------------------

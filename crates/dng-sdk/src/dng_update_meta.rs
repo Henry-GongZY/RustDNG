@@ -26,7 +26,7 @@
 //! behaviour (callers that bail out mid-update call it).
 
 use dng_core::dng_exceptions::{bad_format, program_error};
-use dng_core::dng_fingerprint::{DngFingerprint, DngMd5Printer};
+use dng_core::dng_fingerprint::DngFingerprint;
 use dng_core::dng_host::DngHost;
 use dng_core::dng_memory::DngMemoryBlock;
 use dng_core::dng_memory_stream::DngMemoryStream;
@@ -42,12 +42,12 @@ use dng_core::dng_tags::{
     tcBigTableOffsets, tcDNGVersion, tcExifIFD, tcGPSInfo, tcIPTC_NAA, tcOrientation,
     tcRawDataUniqueID, tcXMP,
 };
-use dng_core::dng_types::{int32, real32, uint32, uint64, uint8, uint16};
+use dng_core::dng_types::{int32, uint32, uint64, uint8, uint16};
 use dng_core::dng_utils::{round_up_2, swap_bytes16};
 use dng_core::DngError;
 use dng_core::DngResult;
 
-use crate::dng_big_table::{DngBigTableDictionary, DngBigTableGroupIndex, DngBigTableIndex};
+use crate::dng_big_table::{DngBigTableGroupIndex, DngBigTableIndex};
 use crate::dng_negative::{DngMetadata, DngNegative};
 
 // ---------------------------------------------------------------------------
@@ -331,7 +331,7 @@ impl DngTagUpdater {
 
                 let bytes = self.value8();
 
-                let mut memory = DngMemoryStream::new();
+                let memory = DngMemoryStream::new();
 
                 let mut temp_stream = memory.stream();
 
@@ -571,8 +571,6 @@ impl DngIfdUpdater {
             let old_tag = self.required_tag(tag_code);
 
             if old_tag.tag_type == tag_type && old_tag.tag_count == tag_count {
-                let mut dirty = false;
-
                 let tag_size = old_tag.tag_size();
 
                 if tag_size <= state.inline_limit() as uint64 {
@@ -591,8 +589,6 @@ impl DngIfdUpdater {
                                     bytes[j] = new_byte;
 
                                     old_tag.set_value8(bytes);
-
-                                    dirty = true;
                                 }
                             }
                         }
@@ -607,8 +603,6 @@ impl DngIfdUpdater {
 
                                 if old != new {
                                     old_tag.set_value16(j, new);
-
-                                    dirty = true;
                                 }
                             }
                         }
@@ -623,8 +617,6 @@ impl DngIfdUpdater {
 
                                 if old != new {
                                     old_tag.set_value32(j, new);
-
-                                    dirty = true;
                                 }
                             }
                         }
@@ -634,8 +626,6 @@ impl DngIfdUpdater {
 
                             if old_tag.tag_value64 != new {
                                 old_tag.tag_value64 = new;
-
-                                dirty = true;
                             }
                         }
 
@@ -644,6 +634,8 @@ impl DngIfdUpdater {
 
                     return Ok(());
                 } else {
+                    let mut dirty = false;
+
                     // Out-of-line compare.
 
                     if old_tag.tag_offset == 0 {
@@ -2872,7 +2864,7 @@ mod tests {
 
         // Parse back.
 
-        let mut memory = dng_core::DngMemoryStream::new();
+        let memory = dng_core::DngMemoryStream::new();
 
         let mut stream = memory.stream();
 
@@ -2897,7 +2889,7 @@ mod tests {
     fn test_image_stats_parse_errors() {
         // Non-multiple-of-4 length.
 
-        let mut memory = dng_core::DngMemoryStream::new();
+        let memory = dng_core::DngMemoryStream::new();
 
         let mut stream = memory.stream();
 
@@ -2936,7 +2928,7 @@ mod tests {
 
         // Parse back through the dng-core stream parser.
 
-        let mut memory = dng_core::DngMemoryStream::new();
+        let memory = dng_core::DngMemoryStream::new();
 
         let mut stream = memory.stream();
 
@@ -2984,7 +2976,7 @@ mod tests {
             vec![0x01, 0x04, 0x00, 0x00],
         )));
 
-        let mut memory = dng_core::DngMemoryStream::new();
+        let memory = dng_core::DngMemoryStream::new();
 
         let mut stream = memory.stream();
 

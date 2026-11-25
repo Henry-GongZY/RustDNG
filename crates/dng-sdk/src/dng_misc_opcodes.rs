@@ -143,30 +143,7 @@ pub struct DngAreaSpec {
 
 impl DngAreaSpec {
     /// `kDataSize`.
-    
-/// Standalone pixel-index computation for map-opcode loops: the mutable
-/// slice borrow prevents calling `buffer.pixel_element_index_public`, so the
-/// loops precompute a base index and strides.
-fn map_loop_index(
-    row_step: int32,
-    col_step: int32,
-    plane_step: int32,
-    area: (int32, int32, uint32),
-    base: usize,
-    row: int32,
-    col: int32,
-    plane: uint32,
-) -> usize {
-    let (area_t, area_l, buffer_plane) = area;
-
-    let offset = row_step as i64 * (row as i64 - area_t as i64)
-        + col_step as i64 * (col as i64 - area_l as i64)
-        + plane_step as i64 * (plane as i64 - buffer_plane as i64);
-
-    (base as i64 + offset) as usize
-}
-
-pub const kDataSize: uint32 = 32;
+    pub const kDataSize: uint32 = 32;
 
     /// `dng_area_spec (area, plane, planes, rowPitch, colPitch)`.
     pub fn new(

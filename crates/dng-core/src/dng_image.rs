@@ -27,7 +27,7 @@
 use crate::dng_exceptions::{not_yet_implemented, program_error};
 use crate::dng_errors::DngResult;
 use crate::dng_orientation::DngOrientation;
-use crate::dng_pixel_buffer::{DngPixelBuffer, PixelData};
+use crate::dng_pixel_buffer::DngPixelBuffer;
 use crate::dng_point::{DngPoint, DngPointReal64};
 use crate::dng_rect::{DngRect, DngRectReal64};
 use crate::dng_tag_types::*;

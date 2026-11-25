@@ -21,7 +21,7 @@
 // the C++ split.  `fProfileGainTableMap` / `fMaskedRGBTables` shared pointers
 // belong to phase-2 types and are represented by their raw offsets here.
 
-use crate::dng_errors::{DngError, DngResult};
+use crate::dng_errors::DngResult;
 use crate::dng_exceptions::bad_format;
 use crate::dng_fingerprint::DngFingerprint;
 use crate::dng_matrix::DngMatrix;
@@ -32,9 +32,8 @@ use crate::dng_stream::DngStream;
 use crate::dng_tags::*;
 use crate::dng_tag_types::*;
 use crate::dng_tag_values::*;
-use crate::dng_types::{int64, real32, real64, uint16, uint32, uint64};
+use crate::dng_types::{int64, real32, uint16, uint32, uint64};
 use crate::dng_utils::Pin_uint64_unused;
-use crate::dng_utils::pin_uint32;
 use crate::dng_xy_coord::{DngIlluminantData, DngXyCoord};
 
 /// Port of `dng_camera_profile_dynamic_range`.
@@ -262,7 +261,7 @@ impl DngCameraProfileInfo {
                 }
 
                 if hasselblad_hack {
-                    self.color_matrix1 = self.color_matrix2.clone();
+                    self.color_matrix1 = self.color_matrix2;
                     self.color_matrix2 = DngMatrix::default();
                 }
             }
@@ -743,16 +742,6 @@ impl DngCameraProfileInfo {
     }
 }
 
-/// C++ Hasselblad hack for tcAsShotNeutral without ColorMatrix1: infer the
-/// plane count from the tag count.
-fn shared_color_planes_hack(color_planes: uint32, tag_count: uint32) -> uint32 {
-    if color_planes == 0 {
-        pin_uint32(0, tag_count, crate::dng_sdk_limits::kMaxColorPlanes)
-    } else {
-        color_planes
-    }
-}
-
 /// Port of `dng_shared`.
 #[derive(Debug, Clone, Default)]
 pub struct DngShared {
@@ -1161,7 +1150,7 @@ impl DngShared {
             }
 
             x if x == tcAsShotPreProfileMatrix => {
-                if tag_count % 3 != 0 {
+                if !tag_count.is_multiple_of(3) {
                     return Ok(false);
                 }
                 self.as_shot_pre_profile_matrix = parse_matrix_tag(
@@ -1183,7 +1172,7 @@ impl DngShared {
             }
 
             x if x == tcCurrentPreProfileMatrix => {
-                if tag_count % 3 != 0 {
+                if !tag_count.is_multiple_of(3) {
                     return Ok(false);
                 }
                 self.current_pre_profile_matrix = parse_matrix_tag(
@@ -1346,7 +1335,7 @@ impl DngShared {
             }
 
             x if x == tcCameraCalibration1 => {
-                if tag_count % 3 != 0 {
+                if !tag_count.is_multiple_of(3) {
                     return Ok(false);
                 }
                 self.camera_calibration1 = parse_matrix_tag(
@@ -1362,7 +1351,7 @@ impl DngShared {
             }
 
             x if x == tcCameraCalibration2 => {
-                if tag_count % 3 != 0 {
+                if !tag_count.is_multiple_of(3) {
                     return Ok(false);
                 }
                 self.camera_calibration2 = parse_matrix_tag(
@@ -1378,7 +1367,7 @@ impl DngShared {
             }
 
             x if x == tcCameraCalibration3 => {
-                if tag_count % 3 != 0 {
+                if !tag_count.is_multiple_of(3) {
                     return Ok(false);
                 }
                 self.camera_calibration3 = parse_matrix_tag(

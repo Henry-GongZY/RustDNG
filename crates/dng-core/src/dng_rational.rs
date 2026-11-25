@@ -156,7 +156,7 @@ impl DngURational {
         if factor == 0 {
             return; // C++ UB; documented deviation.
         }
-        while self.n % factor == 0 && self.d % factor == 0 && self.d >= factor {
+        while self.n.is_multiple_of(factor) && self.d.is_multiple_of(factor) && self.d >= factor {
             self.n /= factor;
             self.d /= factor;
         }
@@ -179,39 +179,36 @@ impl DngURational {
             self.reduce_by_factor(3);
             self.reduce_by_factor(5);
 
-            loop {
-                if scale == 1.0 {
-                    break;
-                } else if scale > 1.0 {
-                    let x = round_uint32_f64(scale);
+            let mut done = scale == 1.0;
+            if !done && scale > 1.0 {
+                let x = round_uint32_f64(scale);
 
-                    if scale == x as real64 {
-                        if self.d % x == 0 {
-                            self.d /= x;
-                            break;
-                        } else if self.n as uint64 * x as uint64 <= 0xFFFFFFFF {
-                            self.n *= x;
-                            break;
-                        }
-                    }
-                } else {
-                    let x = round_uint32_f64(1.0 / scale);
-
-                    if scale == 1.0 / x as real64 {
-                        if self.n % x == 0 {
-                            self.n /= x;
-                            break;
-                        } else if self.d as uint64 * x as uint64 <= 0xFFFFFFFF {
-                            self.d *= x;
-                            break;
-                        }
+                if scale == x as real64 {
+                    if self.d.is_multiple_of(x) {
+                        self.d /= x;
+                        done = true;
+                    } else if self.n as uint64 * x as uint64 <= 0xFFFFFFFF {
+                        self.n *= x;
+                        done = true;
                     }
                 }
+            } else if !done {
+                let x = round_uint32_f64(1.0 / scale);
 
+                if scale == 1.0 / x as real64 {
+                    if self.n.is_multiple_of(x) {
+                        self.n /= x;
+                        done = true;
+                    } else if self.d as uint64 * x as uint64 <= 0xFFFFFFFF {
+                        self.d *= x;
+                        done = true;
+                    }
+                }
+            }
+
+            if !done {
                 let v = self.as_real64() * scale;
                 self.set_real64(v, 0);
-
-                break;
             }
 
             self.reduce_by_factor(2);

@@ -20,7 +20,7 @@
 // See DESIGN.md.
 
 use crate::dng_errors::DngResult;
-use crate::dng_image::{DngImage, EdgeOption};
+use crate::dng_image::EdgeOption;
 use crate::dng_pixel_buffer::DngPixelBuffer;
 use crate::dng_point::DngPoint;
 use crate::dng_rect::DngRect;
@@ -139,14 +139,14 @@ pub trait DngAreaTask: Send + Sync {
 
         // Adjust tile size so tiles cover the repeat area evenly (see the
         // C++ comment about the image core team).
-        let mut count_v = (repeat_v + tile_size.v as uint32 - 1) / tile_size.v as uint32;
-        let mut count_h = (repeat_h + tile_size.h as uint32 - 1) / tile_size.h as uint32;
+        let mut count_v = repeat_v.div_ceil(tile_size.v as uint32);
+        let mut count_h = repeat_h.div_ceil(tile_size.h as uint32);
 
         count_v = count_v.max(1);
         count_h = count_h.max(1);
 
-        tile_size.v = ((repeat_v + count_v - 1) / count_v) as int32;
-        tile_size.h = ((repeat_h + count_h - 1) / count_h) as int32;
+        tile_size.v = repeat_v.div_ceil(count_v) as int32;
+        tile_size.h = repeat_h.div_ceil(count_h) as int32;
 
         // Round up to unit cell size.
         let unit_cell = self.unit_cell();
@@ -284,7 +284,7 @@ pub fn perform_area_task_threaded(
 
     task.start(thread_count, area, tile_size, sniffer)?;
 
-    if thread_count <= 1 {
+    if thread_count <= 1 || cfg!(target_arch = "wasm32") {
         task.process_on_thread(0, area, tile_size, sniffer, progress)?;
 
         task.finish(1);
@@ -526,6 +526,9 @@ impl<'a> DngRangeParallelTask<'a> {
 
     /// `Run ()` — serial.
     pub fn run(&mut self) -> DngResult<()> {
+        if let Some(sniffer) = &self.host_sniffer {
+            sniffer.sniff()?;
+        }
         (self.process_range)(0, self.start_index, self.stop_index)
     }
 }
@@ -614,7 +617,7 @@ mod tests {
             .unwrap();
 
         {
-            let mut s = src.write().unwrap();
+            let s = src.write().unwrap();
             s.set_constant_u16(3, s.bounds()).unwrap();
         }
 
@@ -700,13 +703,13 @@ mod tests {
                     for col in tile.l..tile.r {
                         let value = (row as uint32 * 31 + col as uint32 * 7) as u16 % 512;
 
-                        let mut buffer = DngPixelBuffer::with_planar_config(
+                        let buffer = DngPixelBuffer::with_planar_config(
                             DngRect::from_corners(row, col, row + 1, col + 1),
                             0,
                             1,
                             ttShort,
                             crate::dng_tag_values::pcInterleaved,
-                            PixelData::U16(vec![value as u16]),
+                            PixelData::U16(vec![value]),
                         )
                         .unwrap();
 

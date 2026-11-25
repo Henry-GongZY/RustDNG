@@ -27,11 +27,6 @@ use crate::dng_tag_types::tag_type_size;
 use crate::dng_types::{int32, uint32, uint8};
 use std::sync::RwLock;
 
-#[derive(Debug, Default)]
-struct SimpleImageData {
-    pixel_type: uint32,
-}
-
 /// Port of `dng_simple_image`.
 #[derive(Debug, Default)]
 pub struct DngSimpleImage {
@@ -466,6 +461,6 @@ mod tests {
         )
         .unwrap();
         image.do_get(&mut buf)?;
-        Ok(buf.const_pixel_f32(0, 0, 0)?)
+        buf.const_pixel_f32(0, 0, 0)
     }
 }

@@ -65,7 +65,7 @@ use dng_core::dng_tag_values::{
     colorKeyYellow, crSceneReferred, depthFormatUnknown, depthMeasureUnknown, depthUnitsUnknown,
     sfFloatingPoint,
 };
-use dng_core::dng_tag_values::{ccDeflate, ccJXL, piLinearRaw, pcInterleaved};
+use dng_core::dng_tag_values::{ccJXL, piLinearRaw, pcInterleaved};
 use dng_core::dng_utils::{histogram_area, DngDither, DngImageSequenceInfo, DngImageStats};
 use dng_core::{DngXyCoord, kDNGStreamInvalidOffset};
 
@@ -84,10 +84,9 @@ use crate::dng_noise_profile::DngNoiseProfile;
 use crate::dng_opcode_list::DngOpcodeList;
 use crate::dng_xmp::DngXmp;
 use dng_core::dng_tags::{
-    tcResolutionUnit, tcIPTC_NAA, tcMake, tcModel, tcSoftware, tcArtist, tcDateTime,
-    tcExposureTime, tcFNumber, tcISOSpeedRatings, tcExifIFD, tcXResolution, tcYResolution,
+    tcResolutionUnit, tcIPTC_NAA,
 };
-use dng_core::{max_uint32, min_uint32, min_real32, pin_real32, uint8};
+use dng_core::uint8;
 
 
 // ---------------------------------------------------------------------------
@@ -709,7 +708,7 @@ impl DngMetadata {
 
             stream.flush()?;
 
-            stream.set_length(stream.position());
+            stream.set_length(stream.position())?;
         }
 
         let data = stream.as_memory_block_leading(0)?;
@@ -1719,7 +1718,7 @@ pub(crate) fn encode_jxl_image(
     let tile_h = ifd.tile_length;
 
     let tiles_across = width.div_ceil(tile_w);
-    let tiles_down = height.div_ceil(tile_h);
+    let _tiles_down = height.div_ceil(tile_h);
 
     let bits = if is_float { 32 } else { ifd.bits_per_sample[0] };
 
@@ -4453,7 +4452,7 @@ impl DngNegative {
         {
             let mut noise_profile = DngNoiseProfile::new();
 
-            let functions: &[((real64, real64))] = if !raw_ifd.noise_functions.is_empty() {
+            let functions: &[(real64, real64)] = if !raw_ifd.noise_functions.is_empty() {
                 &raw_ifd.noise_functions
             } else {
                 &info.ifd[0].noise_functions
@@ -4553,15 +4552,17 @@ impl DngNegative {
             // ProfileGainTableMap (whose usage is Raw IFD).
 
             if info.ifd[0].profile_gain_table_map_count != 0 {
-                 stream.set_read_position(info.ifd[0].profile_gain_table_map_offset)?;
+                stream.set_read_position(info.ifd[0].profile_gain_table_map_offset)?;
 
-                let map = crate::dng_gain_map::DngGainTableMap::get_stream(stream)?;
+                let use_v2 = info.ifd[0].profile_gain_table_map_tag_version == 2;
+                let map = crate::dng_gain_map::DngGainTableMap::get_stream_gtm(stream, use_v2)?;
 
                 self.profile_gain_table_map = Some(std::sync::Arc::new(map));
             } else if raw_ifd.profile_gain_table_map_count != 0 {
-                 stream.set_read_position(raw_ifd.profile_gain_table_map_offset)?;
+                stream.set_read_position(raw_ifd.profile_gain_table_map_offset)?;
 
-                let map = crate::dng_gain_map::DngGainTableMap::get_stream(stream)?;
+                let use_v2 = raw_ifd.profile_gain_table_map_tag_version == 2;
+                let map = crate::dng_gain_map::DngGainTableMap::get_stream_gtm(stream, use_v2)?;
 
                 self.profile_gain_table_map = Some(std::sync::Arc::new(map));
             }
@@ -5262,6 +5263,7 @@ impl DngNegative {
             // crate), so call the real reader directly.
 
             let mut reader = crate::dng_read_image::DngReadImage::new();
+            reader.threads = host.perform_area_task_threads();
 
             let image_dyn: &dyn dng_core::DngImage = &*stage1_ref.read().unwrap();
 
@@ -6257,7 +6259,7 @@ impl DngNegative {
 
         let raw_image = self.raw_image().unwrap().clone();
 
-        let (raw_w, raw_h) = {
+        let (_raw_w, _raw_h) = {
             let raw = raw_image.read().unwrap();
             (raw.width(), raw.height())
         };
@@ -6377,7 +6379,7 @@ impl DngNegative {
                         DngJxlUseCase::LosslessMainImage
                     };
 
-                    let mut lossy_image = encode_jxl_image(&raw_image, use_case)?;
+                    let lossy_image = encode_jxl_image(&raw_image, use_case)?;
 
                     self.raw_lossy_compressed_image = Some(Box::new(lossy_image.base));
 
@@ -6416,7 +6418,7 @@ impl DngNegative {
                     DngJxlUseCase::LosslessEnhancedImage
                 };
 
-                let mut lossy_image = encode_jxl_image(&stage3, use_case)?;
+                let lossy_image = encode_jxl_image(&stage3, use_case)?;
 
                 self.enhanced_lossy_compressed_image = Some(Box::new(lossy_image.base));
             }
@@ -6630,7 +6632,7 @@ impl DngNegative {
                 .into_image_ref()?;
 
                 {
-                    let mut dst = image.write().unwrap();
+                    let dst = image.write().unwrap();
 
                     let mut dst_buf = buffer.clone();
 
@@ -8540,32 +8542,6 @@ pub fn encode_image_for_compression(
 }
 
 // ---------------------------------------------------------------------------
-// NoiseProfile tag parsing (the NoiseProfile tag layout: count followed by
-// scale/offset float64 pairs; dng_ifd.cpp captures offset/count only).
-// ---------------------------------------------------------------------------
-
-/// Parse the NoiseProfile tag (a uint32 plane count followed by count pairs
-/// of (scale, offset) float64 values).
-fn parse_noise_profile_tag(stream: &mut DngStream, offset: uint64) -> DngResult<DngNoiseProfile> {
-    stream.set_read_position(offset)?;
-
-    let count = stream.get_uint32()?;
-
-    let mut functions = Vec::with_capacity(count as usize);
-
-    for _ in 0..count {
-        let scale = stream.get_real64()?;
-        let offset_v = stream.get_real64()?;
-
-        functions.push(crate::dng_noise_profile::DngNoiseFunction::with_scale_offset(
-            scale, offset_v,
-        ));
-    }
-
-    Ok(DngNoiseProfile::with_functions(functions))
-}
-
-// ---------------------------------------------------------------------------
 // Small helpers.
 // ---------------------------------------------------------------------------
 
@@ -8897,7 +8873,7 @@ mod tests {
         // Fill with a deterministic pattern.
 
         {
-            let mut img = image_ref.write().unwrap();
+            let img = image_ref.write().unwrap();
 
             let area = img.bounds();
 

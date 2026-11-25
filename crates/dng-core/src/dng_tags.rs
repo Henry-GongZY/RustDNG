@@ -970,7 +970,7 @@ mod tests {
 
     #[test]
     fn count_and_uniqueness() {
-        let names: Vec<&str> = NAMES.iter().copied().collect();
+        let names: Vec<&str> = NAMES.to_vec();
         let set: std::collections::HashSet<&str> = names.iter().copied().collect();
         assert_eq!(names.len(), set.len());
         assert_eq!(names.len(), 448);

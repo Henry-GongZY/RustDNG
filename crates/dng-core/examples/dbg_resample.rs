@@ -1,7 +1,7 @@
 use dng_core::*;
 use dng_core::dng_image::{DngImage, EdgeOption};
 use dng_core::dng_area_task::DngAreaTask;
-use dng_core::dng_pixel_buffer::{DngPixelBuffer, PixelData};
+use dng_core::dng_pixel_buffer::DngPixelBuffer;
 use std::sync::{Arc, RwLock};
 
 fn main() {

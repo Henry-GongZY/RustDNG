@@ -27,12 +27,12 @@
 //   * qDNGValidate-only diagnostics are omitted (dng-core PORTING_NOTES #4).
 
 use dng_core::{
-    bad_format, max_uint32, min_uint32, safe_uint32_add, safe_uint32_mult2, safe_uint64_add, DngHost,
+    bad_format, min_uint32, safe_uint32_add, safe_uint32_mult2, safe_uint64_add, DngHost,
     DngResult, DngStream, DngString, int32, int64, uint16, uint32, uint64, uint8,
 };
 use dng_core::dng_sdk_limits::{kMaxChainedIFDs, kMaxParseDepth, kMaxSubIFDs};
 use dng_core::dng_stream::{dng_stream_double_buffered, TempBigEndian, TempLittleEndian};
-use dng_core::dng_tag_types::{tag_type_size, ttAscii, ttIFD, ttUndefined};
+use dng_core::dng_tag_types::{tag_type_size, ttIFD, ttUndefined};
 use dng_core::dng_tag_values::{
     byteOrderII, byteOrderMM, dngVersion_1_0_0_0, dngVersion_1_1_0_0, lsD65, lsStandardLightA,
     lsUnknown, magicBigTIFF, magicExtendedProfile, magicOlympusA, magicOlympusB, magicPanasonic,
@@ -2685,7 +2685,6 @@ mod tests {
         ]
     }
 
-    #[test]
     /// Feature-rich synthetic DNG: chained thumbnail IFD, Exif IFD,
     /// ExtraCameraProfiles pointing at an extended profile block, and an
     /// "Adobe" DNGPrivateData prefix. Exercises the real-camera paths.
@@ -3549,11 +3548,9 @@ mod tests {
 // TEMP probe (remove before finishing)
 #[cfg(test)]
 mod probe2 {
-    use super::tests::*;
     use dng_core::dng_memory_stream::DngMemoryStream;
-    use dng_core::DngHost;
-    use dng_core::dng_tags::{tcColorMatrix1, tcAsShotNeutral};
-    use dng_core::dng_tag_types::{ttSRational, ttRational};
+    use dng_core::dng_tags::tcColorMatrix1;
+    use dng_core::dng_tag_types::ttSRational;
 
     #[test]
     fn probe_shared_parse_matrix() {

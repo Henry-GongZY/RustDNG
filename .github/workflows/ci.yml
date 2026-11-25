@@ -18,6 +18,10 @@ jobs:
         run: cargo build --workspace
       - name: Test
         run: cargo test --workspace
+      - name: Clippy
+        run: cargo clippy --all-targets
+      - name: Examples
+        run: cargo check --examples
       - name: Validate sample DNGs
         shell: bash
         run: |
@@ -28,3 +32,15 @@ jobs:
           else
             echo "sample files not present; skipping end-to-end validation"
           fi
+
+  wasm:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown,wasm32-wasip1
+      - name: Check wasm32-unknown-unknown
+        run: cargo check --target wasm32-unknown-unknown -p dng-sdk
+      - name: Build wasm32-wasip1 smoke example
+        run: cargo build --target wasm32-wasip1 --example wasm_smoke -p dng-sdk

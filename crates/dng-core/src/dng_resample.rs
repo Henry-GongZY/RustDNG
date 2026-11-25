@@ -14,7 +14,6 @@
 use crate::dng_area_task::{DngAreaTask, DngFilterTaskBase};
 use crate::dng_errors::{DngError, DngResult};
 use crate::dng_exceptions::{bad_format, memory_full};
-use crate::dng_image::DngImage;
 use crate::dng_pixel_buffer::{DngPixelBuffer, PixelData};
 use crate::dng_point::DngPoint;
 use crate::dng_rect::DngRect;
@@ -820,6 +819,7 @@ fn unused_pixel_data(p: &PixelData) -> usize {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::dng_image::DngImage;
     use crate::dng_simple_image::DngSimpleImage;
     use crate::dng_tag_types::ttShort;
     use std::sync::{Arc, RwLock};
@@ -853,7 +853,7 @@ mod tests {
         // 2x upscale: dst 16 from src 8.
         coords.initialize(0, 0, 8, 16).unwrap();
         let c0 = coords.pixel(0);
-        assert!(c0 >= -1 && c0 <= 0);
+        assert!((-1..=0).contains(&c0));
     }
 
     #[test]

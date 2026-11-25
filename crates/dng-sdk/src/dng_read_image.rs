@@ -48,7 +48,7 @@ use dng_core::dng_tag_values::{
     cpNullPredictor, pcInterleaved, pcPlanar, pcRowInterleaved, sfFloatingPoint,
     sfUnsignedInteger,
 };
-use dng_core::dng_types::{int32, real32, uint32, uint64, uint8, uint16};
+use dng_core::dng_types::{int32, real32, uint32, uint64, uint8};
 use dng_core::dng_utils::{
     compute_buffer_size, PaddingType, dng_fp24_to_float, dng_half_to_float, max_uint32, min_int32,
     min_uint32, pin_uint32, swap_bytes16, swap_bytes32,
@@ -170,51 +170,6 @@ fn decode_delta_bytes(byte_ptr: &mut [uint8], cols: int32, channels: int32) {
                 byte_ptr[col * channels + chan] =
                     byte_ptr[col * channels + chan].wrapping_add(byte_ptr[(col - 1) * channels + chan]);
             }
-        }
-    }
-}
-
-/// `DecodeFPDelta` — reorder byte planes then undo byte deltas.
-/// `input` holds the compressed (delta) bytes; `output` receives the
-/// interleaved samples.
-fn decode_fp_delta(
-    input: &mut [uint8],
-    output: &mut [uint8],
-    cols: int32,
-    channels: int32,
-    bytes_per_sample: int32,
-) {
-    // The C++ decodes in place on the input buffer (which aliases the tail of
-    // the destination buffer); the Rust port splits the phases to stay safe:
-    // first undo the byte deltas on `input`, then interleave into `output`.
-
-    decode_delta_bytes(input, cols * bytes_per_sample, channels);
-
-    let row_increment = (cols * channels) as usize;
-
-    if bytes_per_sample == 2 {
-        // Little-endian host: input0 = input + rowIncrement, input1 = input.
-
-        let (input1, input0) = (&input[..row_increment], &input[row_increment..2 * row_increment]);
-
-        for col in 0..row_increment {
-            output[2 * col] = input0[col];
-            output[2 * col + 1] = input1[col];
-        }
-    } else if bytes_per_sample == 3 {
-        for col in 0..row_increment {
-            output[3 * col] = input[col];
-            output[3 * col + 1] = input[row_increment + col];
-            output[3 * col + 2] = input[row_increment * 2 + col];
-        }
-    } else {
-        // 4 bytes per sample (little-endian host: input3 = input, ...).
-
-        for col in 0..row_increment {
-            output[4 * col] = input[row_increment * 3 + col];
-            output[4 * col + 1] = input[row_increment * 2 + col];
-            output[4 * col + 2] = input[row_increment + col];
-            output[4 * col + 3] = input[col];
         }
     }
 }
@@ -358,7 +313,7 @@ impl DngLzwExpander {
 
         let mut d_pos: usize = 0;
 
-        'master: loop {
+        loop {
             self.init_table();
 
             let mut code: int32 = 0;
@@ -382,7 +337,7 @@ impl DngLzwExpander {
             }
 
             let mut old_code = code;
-            let mut in_char = code;
+            let mut in_char;
 
             if d_pos >= d_ptr.len() {
                 return false;
@@ -484,8 +439,6 @@ impl DngLzwExpander {
                     }
 
                     let depth_used = depth - skip;
-
-                    d_count -= depth_used;
 
                     d_pos += depth_used as usize;
 
@@ -709,6 +662,8 @@ struct DngImageSpooler<'i> {
 
     buffer_count: uint32,
     buffer_size: uint32,
+
+    last_error: Option<dng_core::DngError>,
 }
 
 impl<'i> DngImageSpooler<'i> {
@@ -750,12 +705,17 @@ impl<'i> DngImageSpooler<'i> {
             tile_strip,
             buffer_count: 0,
             buffer_size: bytes_per_row * strip_length,
+            last_error: None,
         })
     }
 }
 
 impl DngSpooler for DngImageSpooler<'_> {
     fn spool(&mut self, data: &[u16]) {
+        if self.last_error.is_some() {
+            return;
+        }
+
         // The Rust lossless decoder hands over &[u16]; convert to the stream
         // of bytes the C++ Spool receives (native-endian, matching the C++
         // in-memory layout of uint16 samples on a little-endian host).
@@ -766,7 +726,9 @@ impl DngSpooler for DngImageSpooler<'_> {
             bytes.extend_from_slice(&sample.to_le_bytes());
         }
 
-        self.spool_bytes(&bytes);
+        if let Err(err) = self.spool_bytes(&bytes) {
+            self.last_error = Some(err);
+        }
     }
 }
 
@@ -855,6 +817,9 @@ pub struct DngReadImage {
     /// `DngIfd` port does not have the field, so the caller sets it here
     /// before `Read`.
     pub lossless_jpeg_bug16: bool,
+
+    /// Worker thread count for tiled decoding (1 = serial).
+    pub threads: uint32,
 }
 
 impl Default for DngReadImage {
@@ -869,6 +834,7 @@ impl DngReadImage {
         DngReadImage {
             jpeg_tables: None,
             lossless_jpeg_bug16: false,
+            threads: 1,
         }
     }
 
@@ -881,7 +847,7 @@ impl DngReadImage {
     /// `ReadUncompressed`.
     #[allow(clippy::too_many_arguments)]
     pub fn read_uncompressed(
-        &mut self,
+        &self,
         ifd: &DngIfd,
         stream: &mut DngStream,
         image: &dyn DngImage,
@@ -1071,7 +1037,7 @@ impl DngReadImage {
     /// `DecodeLossyJPEG` — decodes via the `dng-jpeg` crate into the image.
     #[allow(clippy::too_many_arguments)]
     pub fn decode_lossy_jpeg(
-        &mut self,
+        &self,
         image: &dyn DngImage,
         tile_area: DngRect,
         plane: uint32,
@@ -1124,7 +1090,7 @@ impl DngReadImage {
     /// `ReadBaselineJPEG`.
     #[allow(clippy::too_many_arguments)]
     pub fn read_baseline_jpeg(
-        &mut self,
+        &self,
         ifd: &DngIfd,
         stream: &mut DngStream,
         image: &dyn DngImage,
@@ -1174,7 +1140,7 @@ impl DngReadImage {
     /// `ReadLosslessJPEG`.
     #[allow(clippy::too_many_arguments)]
     pub fn read_lossless_jpeg(
-        &mut self,
+        &self,
         ifd: &DngIfd,
         stream: &mut DngStream,
         image: &dyn DngImage,
@@ -1248,12 +1214,16 @@ impl DngReadImage {
             tile_offset + tile_byte_count as uint64,
         )?;
 
+        if let Some(err) = spooler.last_error {
+            return Err(err);
+        }
+
         Ok(true)
     }
 
     /// `ReadJXL` — decode JPEG XL via the `dng-jxl` crate.
     pub fn read_jxl(
-        &mut self,
+        &self,
         _ifd: &DngIfd,
         stream: &mut DngStream,
         image: &dyn DngImage,
@@ -1499,7 +1469,7 @@ impl DngReadImage {
                         decode_delta8(
                             &mut data,
                             buffer.area.h() as uint32,
-                            (buffer.area.w() / x_factor),
+                            buffer.area.w() / x_factor,
                             buffer.planes * x_factor,
                         );
 
@@ -1513,7 +1483,7 @@ impl DngReadImage {
                         decode_delta16(
                             &mut data,
                             buffer.area.h() as uint32,
-                            (buffer.area.w() / x_factor),
+                            buffer.area.w() / x_factor,
                             buffer.planes * x_factor,
                         );
 
@@ -1527,7 +1497,7 @@ impl DngReadImage {
                         decode_delta32(
                             &mut data,
                             buffer.area.h() as uint32,
-                            (buffer.area.w() / x_factor),
+                            buffer.area.w() / x_factor,
                             buffer.planes * x_factor,
                         );
 
@@ -1549,7 +1519,7 @@ impl DngReadImage {
     /// mirroring `dng_read_image::ReadTile` exactly.
     #[allow(clippy::too_many_arguments)]
     pub fn read_tile(
-        &mut self,
+        &self,
         ifd: &DngIfd,
         stream: &mut DngStream,
         image: &dyn DngImage,
@@ -1975,7 +1945,7 @@ impl DngReadImage {
         stream: &mut DngStream,
         image: &dyn DngImage,
         mut lossy_image: Option<&mut DngLossyCompressedImage>,
-        mut lossy_digest: Option<&mut DngFingerprint>,
+        lossy_digest: Option<&mut DngFingerprint>,
     ) -> DngResult<()> {
         // Reject images that are too big.
 
@@ -2172,7 +2142,7 @@ impl DngReadImage {
             }
         }
 
-        let mut lossy_image_valid = lossy_image
+        let lossy_image_valid = lossy_image
             .as_deref()
             .map(|l| l.compression_code != 0)
             .unwrap_or(false);
@@ -2221,8 +2191,8 @@ impl DngReadImage {
                             Some(counts) => counts[tile_index] as uint64,
                             None => ifd
                                 .tile_byte_count(ifd.tile_area(
-                                    ((tile_index as uint32 / tiles_across) % tiles_down),
-                                    (tile_index as uint32 % tiles_across),
+                                    (tile_index as uint32 / tiles_across) % tiles_down,
+                                    tile_index as uint32 % tiles_across,
                                 ))
                                 .unwrap_or(0) as uint64,
                         };
@@ -2270,16 +2240,123 @@ impl DngReadImage {
             stream.set_buffer_size((contiguous_byte_count.min(dng_core::dng_globals::get_dng_max_stream_buffer_size() as uint64)) as uint32);
         }
 
-        // The multi-thread path is executed serially (ARCHITECTURE.md §9) —
-        // use_multiple_threads is always false.
+        let requested_threads = self.threads.max(1);
+        let use_multiple_threads = !cfg!(target_arch = "wasm32")
+            && requested_threads > 1
+            && tile_count > 1
+            && sub_tile_length >= ifd.tile_length;
 
-        let use_multiple_threads = false;
+        if use_multiple_threads {
+            // Read each tile's bytes sequentially from the stream, then decode
+            // tiles in parallel on worker threads.
+            struct TileJob {
+                area: DngRect,
+                plane: uint32,
+                byte_count: uint32,
+                bytes: Vec<uint8>,
+            }
 
-        let _ = use_multiple_threads;
+            let mut jobs: Vec<TileJob> = Vec::with_capacity(tile_count as usize);
+            let mut tile_index: usize = 0;
 
-        // Single-threaded read of all the tiles.
+            for plane in 0..outer_samples {
+                for row_index in 0..tiles_down {
+                    for col_index in 0..tiles_across {
+                        let tile_area = ifd.tile_area(row_index, col_index);
+                        let byte_count: uint32 = match &tile_byte_count {
+                            Some(counts) => counts[tile_index],
+                            None => ifd.tile_byte_count(tile_area).unwrap_or(0),
+                        };
 
-        {
+                        stream.set_read_position(tile_offset[tile_index])?;
+                        let data = if byte_count > 0 {
+                            stream.get(byte_count)?
+                        } else {
+                            Vec::new()
+                        };
+
+                        if lossy_image_valid {
+                            if let Some(lossy) = lossy_image.as_deref_mut() {
+                                lossy.tiles.data[tile_index] =
+                                    Some(memory_block_from(data.clone()));
+                            }
+                        } else if lossy_digest.is_some() && byte_count > 0 {
+                            let mut printer = DngMd5Printer::new();
+                            printer.process(&data);
+                            lossy_tile_digests[tile_index] = printer.result().clone();
+                        }
+
+                        jobs.push(TileJob {
+                            area: tile_area,
+                            plane,
+                            byte_count,
+                            bytes: data,
+                        });
+
+                        tile_index += 1;
+                    }
+                }
+            }
+
+            let stream_le = stream.little_endian();
+            let worker_count = (requested_threads as usize).min(jobs.len()).max(1);
+            let next_idx = std::sync::atomic::AtomicUsize::new(0);
+            let first_err: std::sync::Mutex<Option<dng_core::DngError>> =
+                std::sync::Mutex::new(None);
+
+            std::thread::scope(|scope| {
+                for _ in 0..worker_count {
+                    scope.spawn(|| {
+                        let mut local_uncompressed: Option<Vec<uint8>> = if uncompressed_size > 0 {
+                            Some(vec![0u8; uncompressed_size as usize])
+                        } else {
+                            None
+                        };
+                        let mut local_sub_tile: Option<Vec<uint8>> = None;
+
+                        loop {
+                            if first_err.lock().unwrap().is_some() {
+                                break;
+                            }
+
+                            let idx = next_idx.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                            if idx >= jobs.len() {
+                                break;
+                            }
+
+                            let job = &jobs[idx];
+                            let mut tile_stream = DngStream::from_static(&job.bytes, 0);
+                            tile_stream.set_little_endian(stream_le);
+
+                            if let Err(err) = self.read_tile(
+                                ifd,
+                                &mut tile_stream,
+                                image,
+                                job.area,
+                                job.plane,
+                                inner_samples,
+                                job.byte_count,
+                                Some(&job.bytes),
+                                &mut local_uncompressed,
+                                &mut local_sub_tile,
+                            ) {
+                                let mut guard = first_err.lock().unwrap();
+                                if guard.is_none() {
+                                    *guard = Some(err);
+                                }
+                                break;
+                            }
+                        }
+                    });
+                }
+            });
+
+            if let Some(err) = first_err.into_inner().unwrap() {
+                return Err(err);
+            }
+        } else {
+            // Single-threaded read of all the tiles.
+
             let mut compressed_buffer: Option<Vec<uint8>> = None;
             let mut uncompressed_buffer: Option<Vec<uint8>> = None;
             let mut sub_tile_block_buffer: Option<Vec<uint8>> = None;
@@ -2335,7 +2412,7 @@ impl DngReadImage {
                             {
                                 let data = stream.get(sub_byte_count)?;
 
-                                if let Some(lossy_digest) = lossy_digest.as_deref_mut() {
+                                if lossy_digest.is_some() {
                                     let mut printer = DngMd5Printer::new();
 
                                     printer.process(&data);
@@ -2421,11 +2498,11 @@ impl DngReadImage {
     /// `DoReadTiles` — serial fallback for the C++ multi-thread task.
     #[allow(clippy::too_many_arguments)]
     pub fn do_read_tiles(
-        &mut self,
+        &self,
         ifd: &DngIfd,
         stream: &mut DngStream,
         image: &dyn DngImage,
-        lossy_image: Option<&mut DngLossyCompressedImage>,
+        _lossy_image: Option<&mut DngLossyCompressedImage>,
         mut lossy_tile_digest: Option<&mut [DngFingerprint]>,
         outer_samples: uint32,
         inner_samples: uint32,
@@ -2780,7 +2857,7 @@ fn read_jpeg_data_to_block(
 
 /// Make a read-only stream over an in-memory byte slice.
 pub(crate) fn bytes_as_stream(data: &[uint8]) -> DngResult<DngStream<'static>> {
-    let mut memory = dng_core::DngMemoryStream::with_page_size(dng_core::dng_stream::kDefaultBufferSize);
+    let memory = dng_core::DngMemoryStream::with_page_size(dng_core::dng_stream::kDefaultBufferSize);
 
     let mut stream = memory.stream();
 
@@ -3330,7 +3407,7 @@ mod tests {
         encoded.push(2);
         encoded.extend_from_slice(&[1, 2, 3]);
 
-        let mut memory = dng_core::DngMemoryStream::new();
+        let memory = dng_core::DngMemoryStream::new();
 
         let mut stream = memory.stream();
 
@@ -3445,7 +3522,7 @@ mod tests {
             raw.extend_from_slice(&((i * 257) as u16).to_le_bytes());
         }
 
-        let mut memory = dng_core::DngMemoryStream::new();
+        let memory = dng_core::DngMemoryStream::new();
 
         let mut stream = memory.stream();
 
@@ -3457,7 +3534,7 @@ mod tests {
 
         stream.set_read_position(0).unwrap();
 
-        let mut reader = DngReadImage::new();
+        let reader = DngReadImage::new();
 
         // The C++ requires the caller to pass the uncompressed buffer
         // (ReadTile allocates it from uncompressedSize).
@@ -3518,7 +3595,6 @@ mod tests {
 #[cfg(test)]
 mod roundtrip_tests {
     use super::*;
-    use crate::dng_image_writer::encode_lossless;
     use dng_core::dng_image::ImageRef;
     use dng_core::dng_memory_stream::DngMemoryStream;
     use dng_core::dng_pixel_buffer::{DngPixelBuffer, PixelData};
@@ -3540,7 +3616,7 @@ mod roundtrip_tests {
             for col in 0..width as int32 {
                 let value = ((row as uint32) * width + col as uint32) * 997 % 65535;
 
-                let mut buffer = DngPixelBuffer::with_planar_config(
+                let buffer = DngPixelBuffer::with_planar_config(
                     DngRect::from_corners(row, col, row + 1, col + 1),
                     0,
                     1,
@@ -3628,12 +3704,12 @@ mod roundtrip_tests {
         .into_image_ref()
         .unwrap();
 
-        let mut reader = DngReadImage::new();
+        let reader = DngReadImage::new();
 
         let mut uncompressed_buffer: Option<Vec<uint8>> = None;
         let mut sub_tile_block_buffer: Option<Vec<uint8>> = None;
 
-        let mut memory = DngMemoryStream::new();
+        let memory = DngMemoryStream::new();
 
         let mut stream = memory.stream();
 
@@ -3706,7 +3782,7 @@ mod roundtrip_tests {
 
         // Encode.
 
-        let mut encode_memory = DngMemoryStream::new();
+        let encode_memory = DngMemoryStream::new();
 
         let mut encode_stream = encode_memory.stream();
 
@@ -3755,7 +3831,7 @@ mod roundtrip_tests {
         let mut uncompressed_buffer: Option<Vec<uint8>> = None;
         let mut sub_tile_block_buffer: Option<Vec<uint8>> = None;
 
-        let mut decode_memory = DngMemoryStream::new();
+        let decode_memory = DngMemoryStream::new();
 
         let mut decode_stream = decode_memory.stream();
 
@@ -3821,5 +3897,128 @@ mod roundtrip_tests {
                 );
             }
         }
+    }
+
+    /// Multi-threaded tiled DngReadImage::read matches serial read bit-for-bit.
+    #[test]
+    fn test_read_tiled_multithreaded_matches_serial() {
+        let _host = DngHost::new();
+
+        let width = 32u32;
+        let height = 32u32;
+        let bounds = DngRect::from_size_point(DngPoint::new(height as int32, width as int32));
+
+        let image: ImageRef = DngSimpleImage::new(bounds, 1, ttShort)
+            .unwrap()
+            .into_image_ref()
+            .unwrap();
+        {
+            let mut buf = DngPixelBuffer::with_planar_config(
+                bounds,
+                0,
+                1,
+                ttShort,
+                pcInterleaved,
+                DngPixelBuffer::allocate_data(bounds, 1, ttShort).unwrap(),
+            )
+            .unwrap();
+            for (i, v) in buf.as_u16_slice_mut().unwrap().iter_mut().enumerate() {
+                *v = ((i * 659) % 65535) as uint16;
+            }
+            image.read().unwrap().do_put(&buf).unwrap();
+        }
+
+        // Write 4 deflate-compressed tiles (16x16 each).
+        let mut ifd = DngIfd::new();
+        ifd.image_width = width;
+        ifd.image_length = height;
+        ifd.samples_per_pixel = 1;
+        ifd.bits_per_sample[0] = 16;
+        ifd.sample_format[0] = sfUnsignedInteger;
+        ifd.compression = ccDeflate;
+        ifd.predictor = cpNullPredictor;
+        ifd.planar_configuration = pcInterleaved;
+        ifd.uses_tiles = true;
+        ifd.uses_strips = false;
+        ifd.tile_width = 16;
+        ifd.tile_length = 16;
+        ifd.sub_tile_block_rows = 1;
+
+        let mut raw_bytes = Vec::new();
+        for tile_r in 0..2u32 {
+            for tile_c in 0..2u32 {
+                let area = ifd.tile_area(tile_r, tile_c);
+                let mut tbuf = DngPixelBuffer::with_planar_config(
+                    area,
+                    0,
+                    1,
+                    ttShort,
+                    pcInterleaved,
+                    DngPixelBuffer::allocate_data(area, 1, ttShort).unwrap(),
+                )
+                .unwrap();
+                image.read().unwrap().do_get(&mut tbuf).unwrap();
+                let mut plain = Vec::with_capacity(16 * 16 * 2);
+                for s in tbuf.as_u16_slice().unwrap() {
+                    plain.extend_from_slice(&s.to_le_bytes());
+                }
+                let compressed = dng_core::zlib::compress(&plain, 6).unwrap();
+                let idx = (tile_r * 2 + tile_c) as usize;
+                ifd.tile_offset[idx] = raw_bytes.len() as uint64;
+                ifd.tile_byte_count[idx] = compressed.len() as uint64;
+                raw_bytes.extend_from_slice(&compressed);
+            }
+        }
+        ifd.tile_offsets_count = 4;
+        ifd.tile_byte_counts_count = 4;
+
+        let decoded_serial: ImageRef = DngSimpleImage::new(bounds, 1, ttShort)
+            .unwrap()
+            .into_image_ref()
+            .unwrap();
+        let decoded_mt: ImageRef = DngSimpleImage::new(bounds, 1, ttShort)
+            .unwrap()
+            .into_image_ref()
+            .unwrap();
+
+        let mut reader = DngReadImage::new();
+        {
+            reader.threads = 1;
+            let mut s = DngStream::from_static(&raw_bytes, 0);
+            s.set_little_endian(true);
+            reader
+                .read(&ifd, &mut s, &*decoded_serial.read().unwrap(), None, None)
+                .unwrap();
+        }
+        {
+            reader.threads = 4;
+            let mut s = DngStream::from_static(&raw_bytes, 0);
+            s.set_little_endian(true);
+            reader
+                .read(&ifd, &mut s, &*decoded_mt.read().unwrap(), None, None)
+                .unwrap();
+        }
+
+        let mut buf_s = DngPixelBuffer::with_planar_config(
+            bounds,
+            0,
+            1,
+            ttShort,
+            pcInterleaved,
+            DngPixelBuffer::allocate_data(bounds, 1, ttShort).unwrap(),
+        )
+        .unwrap();
+        let mut buf_m = DngPixelBuffer::with_planar_config(
+            bounds,
+            0,
+            1,
+            ttShort,
+            pcInterleaved,
+            DngPixelBuffer::allocate_data(bounds, 1, ttShort).unwrap(),
+        )
+        .unwrap();
+        decoded_serial.read().unwrap().do_get(&mut buf_s).unwrap();
+        decoded_mt.read().unwrap().do_get(&mut buf_m).unwrap();
+        assert_eq!(buf_s.as_u16_slice().unwrap(), buf_m.as_u16_slice().unwrap());
     }
 }

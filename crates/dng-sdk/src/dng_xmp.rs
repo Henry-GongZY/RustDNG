@@ -24,7 +24,7 @@
 //    C++ does when a negative has no XMP.
 
 use dng_core::{
-    DngError, DngFingerprint, DngLocalString, DngMemoryBlock, DngResult, DngString,
+    DngFingerprint, DngLocalString, DngMemoryBlock, DngResult, DngString,
     DngStringList, DngSRational, DngURational,
 };
 use crate::dng_exif::DngExif;
@@ -32,7 +32,7 @@ use crate::dng_iptc::DngIptc;
 use crate::dng_xmp_sdk::DngXmpSdk;
 use dng_xmp::{
     XMP_NS_CAMERA_RAW, XMP_NS_DC, XMP_NS_EXIF, XMP_NS_EXIF_AUX, XMP_NS_IPTC_CORE, XMP_NS_PHOTOSHOP,
-    XMP_NS_TIFF, XMP_NS_XMP, XMP_NS_XMP_MM, XMP_NS_XMP_RIGHTS,
+    XMP_NS_TIFF, XMP_NS_XMP,
 };
 
 // Sync option bits (dng_xmp.h protected enum).
@@ -520,9 +520,9 @@ impl DngXmp {
         iptc_block: &[u8],
         iptc_digest: &DngFingerprint,
         legacy_digest: &DngFingerprint,
-        mut xmp_is_newer: bool,
+        _xmp_is_newer: bool,
     ) -> DngResult<DngIptc> {
-        let mut xmp_is_newer = xmp_is_newer;
+        let xmp_is_newer;
 
         if !iptc_block.is_empty() {
             // Parse the IPTC block.
@@ -1565,7 +1565,7 @@ impl DngXmp {
             // date.
 
             if xmp_date_time.is_date_only() {
-                xmp_date_time = exif_date_time.clone();
+                // Prefer EXIF date/time (already in `exif_date_time`).
             }
             // Kludge: Nikon sometimes writes XMP values without a time zone
             // but the EXIF contains a valid time zone.  So in that case,
@@ -1574,7 +1574,7 @@ impl DngXmp {
                 && exif_date_time.time_zone().is_valid()
                 && !xmp_date_time.time_zone().is_valid()
             {
-                xmp_date_time = exif_date_time.clone();
+                // Prefer EXIF date/time (already in `exif_date_time`).
             }
             // Else assume that XMP is correct.
             else {
@@ -1585,7 +1585,7 @@ impl DngXmp {
         else if xmp_date_time.is_valid() {
             *exif_date_time = xmp_date_time.clone();
         } else if exif_date_time.is_valid() {
-            xmp_date_time = exif_date_time.clone();
+            // Keep `exif_date_time`.
         }
         // Else nothing is valid.
         else {

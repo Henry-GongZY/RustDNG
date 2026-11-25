@@ -440,7 +440,7 @@ fn interpret_property(el: &Elem) -> XmpNode {
             .children
             .iter()
             .filter(|c| c.is_rdf(RDF_LI))
-            .map(|li| interpret_li(li))
+            .map(interpret_li)
             .collect();
         let mut node = XmpNode {
             value: NodeValue::Array { form, items },

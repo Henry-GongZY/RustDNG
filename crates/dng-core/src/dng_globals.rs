@@ -121,4 +121,4 @@ pub fn set_break_on_asserts(v: bool) {
     gBreakOnAsserts.store(v, Ordering::Relaxed);
 }
 
-use crate::dng_types::{uint32, uint8};
+use crate::dng_types::uint32;

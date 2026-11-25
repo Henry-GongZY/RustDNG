@@ -77,9 +77,9 @@ pub fn encode_uint(config: &IntegerConfig, value: u32) -> TokenEncoding {
 ///   zero bits each and all equal `len`.
 pub fn write_uniform_prefix_histogram(w: &mut BitWriter, alphabet_size: u32) {
     debug_assert!(alphabet_size.is_power_of_two());
-    debug_assert!(alphabet_size >= 2 && alphabet_size <= 64);
+    debug_assert!((2..=64).contains(&alphabet_size));
     let len = alphabet_size.trailing_zeros(); // log2
-    debug_assert!(len >= 1 && len <= 6);
+    debug_assert!((1..=6).contains(&len));
 
     // hskip = 0.
     w.write_bits(0, 2);

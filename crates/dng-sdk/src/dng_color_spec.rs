@@ -21,9 +21,9 @@
 use crate::dng_camera_profile::DngCameraProfile;
 use dng_core::dng_temperature::DngTemperature;
 use dng_core::{
-    abs_real64, bad_format, calculate_triple_illuminant_weights, d50_xy_coord, invert,
-    invert_with_hint, max_real64, pcs_to_xy, pcs_to_xyz, pin_real64, program_error, xy_to_xyz,
-    DngError, DngIlluminantData, DngMatrix, DngMatrix3by3, DngResult, DngSRational, DngVector,
+    abs_real64, bad_format, d50_xy_coord, invert,
+    invert_with_hint, max_real64, pcs_to_xy, pcs_to_xyz, pin_real64, xy_to_xyz,
+    DngError, DngMatrix, DngMatrix3by3, DngResult, DngSRational, DngVector,
     DngXyCoord,
 };
 
@@ -467,7 +467,7 @@ impl DngColorSpec {
         } else if g <= 0.0 {
             self.color_matrix2
         } else {
-            let mut m = self.color_matrix1.scaled(g)?;
+            let m = self.color_matrix1.scaled(g)?;
             let scaled2 = self.color_matrix2.scaled(1.0 - g)?;
             m.add(&scaled2)?
         };
@@ -483,7 +483,7 @@ impl DngColorSpec {
                 } else if g <= 0.0 {
                     *fm = self.forward_matrix2;
                 } else {
-                    let mut m = self.forward_matrix1.scaled(g)?;
+                    let m = self.forward_matrix1.scaled(g)?;
                     let scaled2 = self.forward_matrix2.scaled(1.0 - g)?;
                     *fm = m.add(&scaled2)?;
                 }
@@ -507,7 +507,7 @@ impl DngColorSpec {
                 } else if g <= 0.0 {
                     *rm = self.reduction_matrix2;
                 } else {
-                    let mut m = self.reduction_matrix1.scaled(g)?;
+                    let m = self.reduction_matrix1.scaled(g)?;
                     let scaled2 = self.reduction_matrix2.scaled(1.0 - g)?;
                     *rm = m.add(&scaled2)?;
                 }
@@ -531,7 +531,7 @@ impl DngColorSpec {
                 } else if g <= 0.0 {
                     *cc = self.camera_calibration2;
                 } else {
-                    let mut m = self.camera_calibration1.scaled(g)?;
+                    let m = self.camera_calibration1.scaled(g)?;
                     let scaled2 = self.camera_calibration2.scaled(1.0 - g)?;
                     *cc = m.add(&scaled2)?;
                 }

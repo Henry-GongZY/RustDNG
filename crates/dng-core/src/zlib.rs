@@ -39,7 +39,7 @@ pub fn compress(data: &[uint8], level: i32) -> DngResult<Vec<uint8>> {
 /// deliberately ignores Z_DATA_ERROR — Watson #2530216), so this returns a
 /// distinct error kind the caller can match on.
 pub fn uncompress(data: &[uint8], uncompressed_size: uint32) -> DngResult<Vec<uint8>> {
-    let mut decoder = flate2::read::ZlibDecoder::new(data);
+    let decoder = flate2::read::ZlibDecoder::new(data);
     let mut out = Vec::with_capacity(uncompressed_size as usize);
 
     match decoder.take(uncompressed_size as u64).read_to_end(&mut out) {
@@ -64,7 +64,7 @@ pub fn uncompress_tolerant(
     data: &[uint8],
     uncompressed_size: uint32,
 ) -> DngResult<(Vec<uint8>, bool)> {
-    let mut decoder = flate2::read::ZlibDecoder::new(data);
+    let decoder = flate2::read::ZlibDecoder::new(data);
     let mut out = Vec::with_capacity(uncompressed_size as usize);
 
     match decoder.take(uncompressed_size as u64).read_to_end(&mut out) {
@@ -92,7 +92,7 @@ pub fn compress_raw(data: &[uint8], level: i32) -> DngResult<Vec<uint8>> {
 
 /// Raw deflate decompression (no zlib header).
 pub fn uncompress_raw(data: &[uint8], uncompressed_size: uint32) -> DngResult<Vec<uint8>> {
-    let mut decoder = flate2::read::DeflateDecoder::new(data);
+    let decoder = flate2::read::DeflateDecoder::new(data);
     let mut out = Vec::with_capacity(uncompressed_size as usize);
 
     decoder

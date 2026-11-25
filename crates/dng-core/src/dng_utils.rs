@@ -23,7 +23,6 @@ use crate::dng_exceptions::{bad_format, memory_full, overflow_error, program_err
 /// Marker type used by modules that mirror C++ `uint64` out-params.
 pub enum Pin_uint64_unused {}
 use crate::dng_point::{distance_squared, DngPointReal64};
-use crate::dng_area_task::DngAreaTask;
 use crate::dng_rect::{DngRect, DngRectReal64};
 use crate::dng_types::{int16, int32, int64, real32, real64, uint16, uint32, uint64, uint8};
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -208,7 +207,7 @@ pub fn try_round_up_for_pixel_size(x: uint32, pixel_size: uint32) -> Option<uint
 
 /// `RoundUpForPixelSize (x, pixelSize)` — throwing form.
 pub fn round_up_for_pixel_size(x: uint32, pixel_size: uint32) -> DngResult<uint32> {
-    try_round_up_for_pixel_size(x, pixel_size).ok_or_else(|| overflow_error())
+    try_round_up_for_pixel_size(x, pixel_size).ok_or_else(overflow_error)
 }
 
 /// `RoundUpForPixelSizeAsInt32`.
@@ -688,7 +687,7 @@ pub fn max_distance_point_to_rect(point: DngPointReal64, rect: DngRectReal64) ->
 /// Note: NaN inputs map to 0.0 and infinities to max values, exactly as C++.
 #[inline]
 pub fn dng_half_to_float(half_value: uint16) -> uint32 {
-    let mut sign = ((half_value >> 15) & 0x0001) as int32;
+    let sign = ((half_value >> 15) & 0x0001) as int32;
     let mut exponent = ((half_value >> 10) & 0x001f) as int32;
     let mut mantissa = (half_value & 0x03ff) as int32;
 
@@ -777,7 +776,7 @@ pub fn dng_float_to_half(i: uint32) -> uint16 {
 /// `DNG_FP24ToFloat` — 3-byte FP24 to float bits.
 #[inline]
 pub fn dng_fp24_to_float(input: &[uint8]) -> uint32 {
-    let mut sign = ((input[0] >> 7) & 0x01) as int32;
+    let sign = ((input[0] >> 7) & 0x01) as int32;
     let mut exponent = (input[0] & 0x7F) as int32;
     let mut mantissa = ((input[1] as int32) << 8) | input[2] as int32;
 
@@ -1009,7 +1008,7 @@ pub fn histogram_area(
     debug_assert!(image.pixel_type() == crate::dng_tag_types::ttShort, "Unsupported pixel type");
 
     let need = (max_value as usize + 1) * std::mem::size_of::<uint32>();
-    if hist.len() * std::mem::size_of::<uint32>() < need {
+    if std::mem::size_of_val(hist) < need {
         eprintln!("HIST-DIAG len={} need={}", hist.len(), need);
         return Err(program_error());
     }
@@ -1216,7 +1215,7 @@ impl DngImageSequenceInfo {
         }
 
         // Read the three NUL-terminated strings.
-        let mut read_cstr = |stream: &mut crate::dng_stream::DngStream| -> DngResult<Vec<uint8>> {
+        let read_cstr = |stream: &mut crate::dng_stream::DngStream| -> DngResult<Vec<uint8>> {
             let mut out = Vec::new();
             loop {
                 let b = stream.get_uint8()?;
@@ -1246,7 +1245,7 @@ impl DngImageSequenceInfo {
     /// `MakeTag (allocator)` — serializes to a `TagOwnedDataPtr` with
     /// `tcImageSequenceInfo` / `ttUndefined`.
     pub fn make_tag(&self) -> DngResult<crate::dng_tiff_directory::TagOwnedDataPtr> {
-        use crate::dng_stream::DngStream;
+        
         use crate::dng_tags::tcImageSequenceInfo;
         use crate::dng_tag_types::ttUndefined;
 
@@ -1387,7 +1386,7 @@ impl DngImageStats {
     /// `MakeTag (allocator)` — serializes to a `TagOwnedDataPtr` with
     /// `tcImageStats` / `ttUndefined` (big endian).
     pub fn make_tag(&self) -> DngResult<crate::dng_tiff_directory::TagOwnedDataPtr> {
-        use crate::dng_stream::DngStream;
+        
         use crate::dng_tags::tcImageStats;
         use crate::dng_tag_types::ttUndefined;
 
@@ -1613,7 +1612,7 @@ pub fn require(condition: bool, message: &str) -> DngResult<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dng_tag_types::{ttByte, ttFloat, ttShort, ttUndefined};
+    use crate::dng_tag_types::{ttByte, ttFloat, ttShort};
 
     #[test]
     fn pin_helpers() {
@@ -1756,7 +1755,7 @@ mod tests {
         let mut stream = crate::dng_memory_stream::DngMemoryStream::new().stream();
         {
             let tag = stats.make_tag().unwrap();
-            stream.put_bytes(&tag.data()).unwrap();
+            stream.put_bytes(tag.data()).unwrap();
             stream.set_read_position(0).unwrap();
         }
 

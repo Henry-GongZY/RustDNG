@@ -358,7 +358,7 @@ impl DngOpcodeFixBadPixelsConstant {
         let bad_pixel = self.constant as uint16;
 
         let row_step = src_buffer.row_step;
-        let col_step = src_buffer.col_step;
+        let _col_step = src_buffer.col_step;
 
         for dst_row in dst_area.t..dst_area.b {
             for dst_col in dst_area.l..dst_area.r {
@@ -619,6 +619,7 @@ impl DngOpcodeFixBadPixelsList {
     }
 
     /// `FixIsolatedPixel (buffer, badPoint)`.
+    #[allow(clippy::eq_op)]
     fn fix_isolated_pixel(&self, buffer: &mut DngPixelBuffer, bad_point: &DngPoint) -> DngResult<()> {
         let (v, h) = (bad_point.v, bad_point.h);
         let p = |dv: int32, dh: int32| -> DngResult<int32> {
@@ -714,9 +715,9 @@ impl DngOpcodeFixBadPixelsList {
             let r33 = p(3 - 2, 3 - 2)?;
 
             let b40 = p(4 - 2, 0 - 2)?;
-            let g41 = p(4 - 2, 1 - 2)?;
+            let _g41 = p(4 - 2, 1 - 2)?;
             let b42 = p(4 - 2, 2 - 2)?;
-            let g43 = p(4 - 2, 3 - 2)?;
+            let _g43 = p(4 - 2, 3 - 2)?;
             let b44 = p(4 - 2, 4 - 2)?;
 
             est0 = (b02 + b42) as uint32;
@@ -1106,7 +1107,7 @@ impl DngOpcodeFixBadPixelsList {
                         + abs_int32(r33 - r35)
                         + abs_int32(r53 - r55)
                         + abs_int32(g32 - g36)
-                        + abs_int32(g43 - g43)
+                        + abs_int32(g43 - g45)
                         + abs_int32(g52 - g56),
                     abs_int32(b28 - b60)
                         + abs_int32(r37 - r53)
@@ -1375,12 +1376,6 @@ fn g12_of(buffer: &DngPixelBuffer, v: int32, h: int32) -> DngResult<int32> {
 fn g14_of(buffer: &DngPixelBuffer, v: int32, h: int32) -> DngResult<int32> {
     Ok(buffer.const_pixel_u16(v - 1, h + 2, 0)? as int32)
 }
-fn g21_of(buffer: &DngPixelBuffer, v: int32, h: int32) -> DngResult<int32> {
-    Ok(buffer.const_pixel_u16(v, h - 1, 0)? as int32)
-}
-fn g23_of(buffer: &DngPixelBuffer, v: int32, h: int32) -> DngResult<int32> {
-    Ok(buffer.const_pixel_u16(v, h + 1, 0)? as int32)
-}
 fn g30_of(buffer: &DngPixelBuffer, v: int32, h: int32) -> DngResult<int32> {
     Ok(buffer.const_pixel_u16(v + 1, h - 2, 0)? as int32)
 }
@@ -1526,7 +1521,7 @@ mod tests {
 
         let opcode = DngOpcodeFixBadPixelsList::new(list, 1);
 
-        let mut memory = dng_core::DngMemoryStream::new();
+        let memory = dng_core::DngMemoryStream::new();
 
         let mut stream = memory.stream();
 
@@ -1706,7 +1701,7 @@ mod tests {
     fn test_fix_constant_round_trip() {
         let opcode = DngOpcodeFixBadPixelsConstant::new(1234, 2);
 
-        let mut memory = dng_core::DngMemoryStream::new();
+        let memory = dng_core::DngMemoryStream::new();
 
         let mut stream = memory.stream();
 

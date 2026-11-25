@@ -2,7 +2,6 @@ use dng_core::*;
 use dng_core::dng_ifd::DngIfd;
 use dng_core::dng_matrix::DngMatrix;
 use dng_core::dng_shared::DngShared;
-use dng_core::dng_tag_values::*;
 
 fn main() {
     let mut shared = DngShared::new();

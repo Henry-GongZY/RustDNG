@@ -30,17 +30,19 @@ use dng_core::dng_1d_function::{
     Dng1dFunction, Dng1dIdentity, Dng1dConcatenate, DngPiecewiseLinear,
 };
 use dng_core::dng_1d_table::Dng1dTable;
+use dng_core::dng_abort_sniffer::{sniff_for_abort, AbortSniffer};
+use dng_core::dng_area_task::DngAreaTask;
 use dng_core::dng_exceptions::{bad_format, not_yet_implemented, program_error};
 use dng_core::dng_fingerprint::DngFingerprint;
 use dng_core::dng_host::DngHost;
 use dng_core::dng_image::{DngImage, ImageRef};
 use dng_core::dng_matrix::{DngMatrix, DngVector};
 use dng_core::dng_pixel_buffer::{DngPixelBuffer, PixelData};
-use dng_core::dng_point::{DngPoint, DngPointReal64};
+use dng_core::dng_point::DngPoint;
 use dng_core::dng_rect::DngRect;
-use dng_core::dng_resample::{resample_image, DngResampleBicubic};
+use dng_core::dng_resample::resample_image;
 use dng_core::dng_simple_image::DngSimpleImage;
-use dng_core::dng_tag_types::{tag_type_size, ttByte, ttFloat};
+use dng_core::dng_tag_types::{ttByte, ttFloat};
 use dng_core::dng_tag_values::{
     defaultBlackRender_None, encoding_Linear, encoding_sRGB, pcInterleaved,
 };
@@ -750,9 +752,9 @@ fn do_baseline_rgb_tone_overrange(
         g = encode_overrange(g);
         b = encode_overrange(b);
 
-        let mut rr = 0.0f32;
-        let mut gg = 0.0f32;
-        let mut bb = 0.0f32;
+        let mut rr;
+        let mut gg;
+        let mut bb;
 
         if r >= g {
             if g > b {
@@ -824,13 +826,13 @@ fn do_baseline_rgb_tone(
     }
 
     for col in 0..count as usize {
-        let mut r = pin_real32(0.0, s_ptr_r[col], 1.0);
-        let mut g = pin_real32(0.0, s_ptr_g[col], 1.0);
-        let mut b = pin_real32(0.0, s_ptr_b[col], 1.0);
+        let r = pin_real32(0.0, s_ptr_r[col], 1.0);
+        let g = pin_real32(0.0, s_ptr_g[col], 1.0);
+        let b = pin_real32(0.0, s_ptr_b[col], 1.0);
 
-        let mut rr;
-        let mut gg;
-        let mut bb;
+        let rr;
+        let gg;
+        let bb;
 
         if r >= g {
             if g > b {
@@ -956,7 +958,7 @@ fn do_baseline_profile_gain_table_map(
 
     // Initialize sample position (half-pixel offset).
 
-    let mut y = top as real32 + 0.5;
+    let y = top as real32 + 0.5;
     let mut x = left as real32 + 0.5;
 
     for col in 0..cols as usize {
@@ -1128,15 +1130,6 @@ pub struct DngRenderTask {
     /// `fSrcMask` (transparency mask, optional).
     src_mask: Option<ImageRef>,
 
-    /// The negative is accessed through the render params at task-build time;
-    /// the C++ holds a reference.  The port precomputes everything in
-    /// `start` and stores it here (no borrow of the negative during
-    /// processing).
-    params: DngRenderParams,
-
-    /// `fSrcOffset` — top-left of the source crop in the stage3 image.
-    src_offset: DngPoint,
-
     /// `fZeroOffsetRamp`.
     zero_offset_ramp: Option<Dng1dTable>,
 
@@ -1179,6 +1172,9 @@ pub struct DngRenderTask {
     /// Look table encode/decode tables.
     look_table_encode: Option<Dng1dTable>,
     look_table_decode: Option<Dng1dTable>,
+
+    /// Snapshot of negative-attached ProfileGainTableMap.
+    profile_gain_table_map: Option<crate::dng_gain_map::DngGainTableMap>,
 }
 
 /// The subset of `dng_render` the task needs (passed at construction).
@@ -1199,10 +1195,16 @@ pub struct DngRenderParams {
     /// `ToneCurve ()` — borrowed function.
     pub tone_curve_fn: &'static dyn Dng1dFunction,
 
+    /// Optional profile-supplied piecewise-linear tone curve (avoids leaking `'static`).
+    pub profile_tone_curve: Option<DngPiecewiseLinear>,
+
     /// `FinalSpace ()` coefficients + gamma (resolved at task start).
     pub final_space_matrix_from_pcs: DngMatrix,
     pub final_space_is_monochrome: bool,
     pub final_space_gamma: &'static dyn Dng1dFunction,
+
+    /// Optional transparency mask aligned with the rendered source image.
+    pub src_mask: Option<ImageRef>,
 }
 
 impl DngRenderTask {
@@ -1342,10 +1344,12 @@ impl DngRenderTask {
 
         let exposure_tone = DngFunctionExposureTone::new(exposure);
 
-        let total_tone = Dng1dConcatenate::new(
-            Box::new(exposure_tone),
-            Box::new(StaticFunctionRef(params.tone_curve_fn)),
-        );
+        let second_tone: Box<dyn Dng1dFunction> = match &params.profile_tone_curve {
+            Some(curve) => Box::new(curve.clone()),
+            None => Box::new(StaticFunctionRef(params.tone_curve_fn)),
+        };
+
+        let total_tone = Dng1dConcatenate::new(Box::new(exposure_tone), second_tone);
 
         let mut tone_curve = Dng1dTable::new(K_1D_TABLE_COUNT)?;
 
@@ -1388,9 +1392,7 @@ impl DngRenderTask {
         let _ = has_profile;
 
         Ok(DngRenderTask {
-            src_mask: None,
-            params: params.clone(),
-            src_offset: DngPoint::new(0, 0),
+            src_mask: params.src_mask.clone(),
             zero_offset_ramp,
             camera_white,
             camera_to_rgb,
@@ -1408,6 +1410,7 @@ impl DngRenderTask {
             hue_sat_map_decode,
             look_table_encode,
             look_table_decode,
+            profile_gain_table_map: snapshot.profile_gain_table_map.clone(),
         })
     }
 
@@ -1514,40 +1517,29 @@ impl DngRenderTask {
         // Process each row of the image.
 
         for src_row in src_area.t..src_area.b {
-            let row_base = (src_row - src_area.t) as usize * src_area.w() as usize;
-
-            let plane_step = src_area.w() as usize;
-
-            // Zero offset ramp, if any.
-
-            if let Some(ramp) = &self.zero_offset_ramp {
-                for plane in 0..src_planes {
-                    let base = row_base + plane as usize * plane_step;
-
-                    for col in 0..src_cols as usize {
-                        let x = src_f32[base + col];
-
-                        let y = ramp.interpolate(pin_real32(0.0, x, 1.0))?;
-
-                        // In-place update in a local copy.
-
-                        let _ = y;
-                    }
-                }
-            }
+            let src_row_base = (src_row - src_area.t) as usize * src_cols as usize * src_planes as usize;
 
             // Local copy of the source row values (allows in-place edits).
 
             let mut row_r = vec![0.0f32; src_cols as usize];
             let mut row_g = vec![0.0f32; src_cols as usize];
             let mut row_b = vec![0.0f32; src_cols as usize];
+            let mut row_d = if src_planes >= 4 {
+                vec![0.0f32; src_cols as usize]
+            } else {
+                Vec::new()
+            };
 
             for col in 0..src_cols as usize {
-                row_r[col] = src_f32[row_base + col];
+                let idx = src_row_base + col * src_planes as usize;
+                row_r[col] = src_f32[idx];
 
                 if src_planes >= 3 {
-                    row_g[col] = src_f32[row_base + plane_step + col];
-                    row_b[col] = src_f32[row_base + 2 * plane_step + col];
+                    row_g[col] = src_f32[idx + 1];
+                    row_b[col] = src_f32[idx + 2];
+                }
+                if src_planes >= 4 {
+                    row_d[col] = src_f32[idx + 3];
                 }
             }
 
@@ -1558,6 +1550,9 @@ impl DngRenderTask {
                     for x in values.iter_mut() {
                         *x = ramp.interpolate(pin_real32(0.0, *x, 1.0))?;
                     }
+                }
+                for x in row_d.iter_mut() {
+                    *x = ramp.interpolate(pin_real32(0.0, *x, 1.0))?;
                 }
             }
 
@@ -1585,11 +1580,7 @@ impl DngRenderTask {
                         &self.camera_to_rgb,
                     );
                 } else {
-                    // 4-channel camera (pad the D vector to src_cols).
-
-                    let row_d: Vec<real32> =
-                        src_f32[row_base + 3 * plane_step..row_base + 3 * plane_step + src_cols as usize]
-                            .to_vec();
+                    // 4-channel camera.
 
                     do_baseline_abcd_to_rgb(
                         &row_r,
@@ -1630,13 +1621,7 @@ impl DngRenderTask {
 
             // Apply ProfileGainTableMap / ProfileGainTableMap2.
 
-            // (The profile-attached PGTM is checked by the caller via
-            // DngRender::render — the port applies the negative-attached map
-            // when present.)
-
-            let pgtm = negative_pgtm_placeholder();
-
-            if let Some(map) = pgtm {
+            if let Some(map) = &self.profile_gain_table_map {
                 let active_area = src_image.bounds();
 
                 let exposure_weight_gain =
@@ -1658,7 +1643,7 @@ impl DngRenderTask {
                     src_area.l,
                     &active_area,
                     exposure_weight_gain,
-                    &map,
+                    map,
                     self.support_overrange,
                 )?;
             }
@@ -1753,9 +1738,8 @@ impl DngRenderTask {
 
             let dst_row = src_row + (dst_area.t - src_area.t);
 
-            let dst_row_base = (dst_row - dst_area.t) as usize * dst_area.w() as usize;
-
-            let dst_plane_step = dst_area.w() as usize;
+            let dst_row_base =
+                (dst_row - dst_area.t) as usize * dst_area.w() as usize * dst_planes as usize;
 
             if dst_planes == 1 {
                 let mut out = vec![0.0f32; src_cols as usize];
@@ -1807,9 +1791,10 @@ impl DngRenderTask {
                 }
 
                 for col in 0..src_cols as usize {
-                    dst_buffer.data.set_f32(dst_row_base + col, out_r[col]);
-                    dst_buffer.data.set_f32(dst_row_base + dst_plane_step + col, out_g[col]);
-                    dst_buffer.data.set_f32(dst_row_base + 2 * dst_plane_step + col, out_b[col]);
+                    let idx = dst_row_base + col * dst_planes as usize;
+                    dst_buffer.data.set_f32(idx, out_r[col]);
+                    dst_buffer.data.set_f32(idx + 1, out_g[col]);
+                    dst_buffer.data.set_f32(idx + 2, out_b[col]);
                 }
             }
 
@@ -1819,15 +1804,14 @@ impl DngRenderTask {
                 let mask_row_base =
                     (src_row - src_area.t) as usize * src_area.w() as usize;
 
-                for dst_plane in 0..dst_planes {
-                    for col in 0..src_cols as usize {
-                        let idx = dst_row_base + dst_plane as usize * dst_plane_step + col;
+                for col in 0..src_cols as usize {
+                    let m = mask_row[mask_row_base + col];
+                    for dst_plane in 0..dst_planes as usize {
+                        let idx = dst_row_base + col * dst_planes as usize + dst_plane;
 
                         let d = dst_buffer.data.get_f32(idx);
 
                         // White Matte.
-
-                        let m = mask_row[mask_row_base + col];
 
                         dst_buffer.data.set_f32(idx, 1.0 - (1.0 - d) * m);
                     }
@@ -1849,16 +1833,6 @@ impl Dng1dFunction for StaticFunctionRef {
     fn evaluate(&self, x: real64) -> real64 {
         self.0.evaluate(x)
     }
-}
-
-/// Placeholder accessor for the negative-attached ProfileGainTableMap —
-/// populated by `DngRender::render` before the task runs (the C++ reads the
-/// negative through the task reference; the Rust task takes a snapshot).
-static PGTM_HOLDER: std::sync::Mutex<Option<crate::dng_gain_map::DngGainTableMap>> =
-    std::sync::Mutex::new(None);
-
-fn negative_pgtm_placeholder() -> Option<crate::dng_gain_map::DngGainTableMap> {
-    PGTM_HOLDER.lock().unwrap().clone()
 }
 
 // ---------------------------------------------------------------------------
@@ -2030,6 +2004,7 @@ impl DngRender {
     /// `SetToneCurve (curve)` — sets a static curve function.
     pub fn set_tone_curve(&mut self, curve: &'static dyn Dng1dFunction) {
         self.tone_curve = curve;
+        self.profile_tone_curve = None;
     }
 
     /// `SetFinalSpace (space)` — the color space is described by its PCS
@@ -2060,6 +2035,21 @@ impl DngRender {
         self.maximum_size = size;
     }
 
+    /// Access the render host (e.g. to configure threading or abort sniffer).
+    pub fn host(&self) -> &DngHost {
+        &self.host
+    }
+
+    /// Mutable access to the render host.
+    pub fn host_mut(&mut self) -> &mut DngHost {
+        &mut self.host
+    }
+
+    /// Set worker thread count for `DngRender::render` (1 = serial).
+    pub fn set_threads(&mut self, threads: uint32) {
+        self.host.set_perform_area_task_threads(threads);
+    }
+
     /// `Render ()` — returns the rendered image.  (The C++ keeps a negative
     /// reference on the render object; the port passes it per call.)
     pub fn render(&mut self, negative: &DngNegative) -> DngResult<ImageRef> {
@@ -2084,15 +2074,7 @@ impl DngRender {
             }
 
             if curve.is_valid() {
-                // PORT-NOTE: the C++ stores the profile tone curve on the
-                // render object; the port leaks a 'static instance because
-                // the task's tone-curve slot is a 'static function reference.
-
-                let leaked: &'static DngPiecewiseLinear = Box::leak(Box::new(curve));
-
-                self.profile_tone_curve = Some(DngPiecewiseLinear::new());
-
-                self.tone_curve = leaked as &'static dyn Dng1dFunction;
+                self.profile_tone_curve = Some(curve);
             }
 
             // Turn off default shadow mapping if requested by profile.
@@ -2141,7 +2123,6 @@ impl DngRender {
         }
 
         let mut temp_image: Option<ImageRef> = None;
-        let mut temp_mask: Option<ImageRef> = None;
 
         let mut src_ref = src_image.clone();
 
@@ -2185,8 +2166,7 @@ impl DngRender {
                     new_mask.read().unwrap().bounds(),
                 )?;
 
-                temp_mask = Some(new_mask);
-                src_mask = temp_mask.clone();
+                src_mask = Some(new_mask);
             }
 
             temp_image = Some(temp.clone());
@@ -2230,18 +2210,12 @@ impl DngRender {
             exposure: self.exposure,
             shadows: self.shadows,
             tone_curve_fn: self.tone_curve,
+            profile_tone_curve: self.profile_tone_curve.clone(),
             final_space_matrix_from_pcs: final_matrix,
             final_space_is_monochrome: final_mono,
             final_space_gamma: final_gamma,
+            src_mask,
         };
-
-        // Snapshot the negative-attached PGTM for the task.
-
-        {
-            let mut holder = PGTM_HOLDER.lock().unwrap();
-
-            *holder = self.negative_params.profile_gain_table_map.clone();
-        }
 
         let task = DngRenderTask::start_with_negative_data(
             &self.negative_params,
@@ -2249,64 +2223,41 @@ impl DngRender {
             &params,
         )?;
 
-        // Drive the tile loop serially (the C++ fans out via PerformAreaTask).
-
-        let mut tile_size = DngPoint::new(512, 512);
-
-        if tile_size.h as uint32 > src_bounds.w() {
-            tile_size.h = src_bounds.w() as int32;
+        struct DngRenderAreaTask {
+            task: DngRenderTask,
+            src_image: ImageRef,
+            dst_image: ImageRef,
         }
 
-        if tile_size.v as uint32 > src_bounds.h() {
-            tile_size.v = src_bounds.h() as int32;
+        impl DngAreaTask for DngRenderAreaTask {
+            fn name(&self) -> &str {
+                "dng_render_task"
+            }
+
+            fn max_tile_size(&self) -> DngPoint {
+                DngPoint::new(512, 512)
+            }
+
+            fn process(
+                &self,
+                _thread_index: uint32,
+                tile: DngRect,
+                sniffer: Option<&std::sync::Arc<dyn AbortSniffer>>,
+            ) -> DngResult<()> {
+                sniff_for_abort(sniffer)?;
+                let dst_image_dyn: &dyn DngImage = &*self.dst_image.read().unwrap();
+                let src_image_dyn: &dyn DngImage = &*self.src_image.read().unwrap();
+                self.task.process_area(src_image_dyn, dst_image_dyn, tile, tile)
+            }
         }
 
-        let mut iterator =
-            dng_core::dng_tile_iterator::DngTileIterator::new_tile_size(tile_size, src_bounds);
-
-        let mut tile = DngRect::new();
-
-        let src_offset = src_bounds.tl();
-
-        let src_full_bounds = {
-            let s = src_ref.read().unwrap();
-
-            DngRect::from_corners(
-                s.bounds().t + src_offset.v,
-                s.bounds().l + src_offset.h,
-                s.bounds().b + src_offset.v,
-                s.bounds().r + src_offset.h,
-            )
+        let mut area_task = DngRenderAreaTask {
+            task,
+            src_image: src_ref.clone(),
+            dst_image: dst_image.clone(),
         };
 
-        let _ = &task;
-
-        while iterator.get_one_tile(&mut tile)? {
-            // Map the destination tile back into the source image (render
-            // processes 1:1 after resampling; the src area == dst area).
-
-            let dst_image_dyn: &dyn DngImage = &*dst_image.read().unwrap();
-
-            let src_image_dyn: &dyn DngImage = &*src_ref.read().unwrap();
-
-            // The C++ task reads source at (dstArea + srcOffset); after the
-            // resample pass the images are the same size, so src == dst.
-
-            let src_area = tile;
-            let dst_area = tile;
-
-            let _ = src_full_bounds;
-
-            task.process_area(src_image_dyn, dst_image_dyn, src_area, dst_area)?;
-        }
-
-        // Clear the PGTM holder.
-
-        {
-            let mut holder = PGTM_HOLDER.lock().unwrap();
-
-            *holder = None;
-        }
+        self.host.perform_area_task(&mut area_task, src_bounds)?;
 
         let _ = temp_image;
 
@@ -2315,8 +2266,8 @@ impl DngRender {
 }
 
 #[allow(unused)]
-fn _unused_witness(_x: Option<(DngFingerprint, tag_type_size_witness, uint8)>) {}
-type tag_type_size_witness = fn(uint32) -> uint32;
+fn _unused_witness(_x: Option<(DngFingerprint, TagTypeSizeWitness, uint8)>) {}
+type TagTypeSizeWitness = fn(uint32) -> uint32;
 
 /// The unused-import witness for `not_yet_implemented` (kept for parity with
 /// the C++ ThrowNotYetImplemented sites).
@@ -2329,6 +2280,7 @@ fn _unused_witness2() -> DngError {
 // ACR3 tables submodule.
 // ---------------------------------------------------------------------------
 
+#[allow(clippy::approx_constant)]
 mod acr3_tables {
     use dng_core::dng_types::real32;
 
@@ -2674,6 +2626,156 @@ mod tests {
             assert_eq!(out.height(), height);
             assert_eq!(out.pixel_type(), ttFloat);
         }
+
+        Ok(())
+    }
+
+    /// Spatially varying 3-channel RGB stage3 -> render verifies interleaved
+    /// row/col/plane indexing and distinct color channel preservation.
+    #[test]
+    fn test_render_rgb_interleaved_layout() -> DngResult<()> {
+        let mut host = DngHost::new();
+        let mut negative = DngNegative::new(&mut host)?;
+
+        let width = 4u32;
+        let height = 3u32;
+        let bounds = DngRect::from_size_point(DngPoint::new(height as int32, width as int32));
+
+        negative.set_color_channels(3);
+        let neutral = DngVector::from_values(&[1.0, 1.0, 1.0])?;
+        negative.set_camera_neutral(&neutral);
+
+        let mut profile = DngCameraProfile::new();
+        let mut cm = DngMatrix::new();
+        cm.set_identity(3)?;
+        profile.set_color_matrix1(&cm);
+        negative.add_profile(profile);
+
+        // Distinct per-pixel RGB values across all rows and columns.
+        let mut pixels = Vec::with_capacity((width * height * 3) as usize);
+        for row in 0..height {
+            for col in 0..width {
+                let r = 0.2 + 0.05 * col as f32 + 0.1 * row as f32;
+                let g = 0.1 + 0.04 * col as f32;
+                let b = 0.05 + 0.08 * row as f32;
+                pixels.push(r);
+                pixels.push(g);
+                pixels.push(b);
+            }
+        }
+
+        let stage3: ImageRef = DngSimpleImage::from_buffer(DngPixelBuffer::with_planar_config(
+            bounds,
+            0,
+            3,
+            ttFloat,
+            pcInterleaved,
+            PixelData::F32(pixels),
+        )?)?
+        .into_image_ref()?;
+
+        negative.set_stage3_image(Some(stage3));
+        negative.set_default_crop_size_u32(width, height);
+
+        let mut render = DngRender::new(&negative)?;
+        render.set_final_pixel_type(ttByte);
+        let rendered = render.render(&negative)?;
+
+        let out = rendered.read().unwrap();
+        assert_eq!(out.width(), width);
+        assert_eq!(out.height(), height);
+        assert_eq!(out.planes(), 3);
+
+        let mut buf = DngPixelBuffer::with_planar_config(
+            bounds,
+            0,
+            3,
+            ttByte,
+            pcInterleaved,
+            DngPixelBuffer::allocate_data(bounds, 3, ttByte)?,
+        )?;
+        out.do_get(&mut buf)?;
+        let bytes = buf.as_u8_slice().unwrap();
+
+        // Bottom-right pixel must be strictly brighter than top-left pixel
+        // (regression check: previously rows 1.. and channels were scrambled).
+        let tl_sum = bytes[0] as u32 + bytes[1] as u32 + bytes[2] as u32;
+        let br_idx = ((height - 1) * width + (width - 1)) as usize * 3;
+        let br_sum = bytes[br_idx] as u32 + bytes[br_idx + 1] as u32 + bytes[br_idx + 2] as u32;
+        assert!(br_sum > tl_sum, "expected br_sum ({br_sum}) > tl_sum ({tl_sum}), bytes={bytes:?}");
+
+        Ok(())
+    }
+
+    /// Multi-threaded render (set_threads(4)) matches single-threaded output
+    /// across multiple 512px-spanning vertical bands.
+    #[test]
+    fn test_render_multithreaded_matches_serial() -> DngResult<()> {
+        let mut host = DngHost::new();
+        let mut negative = DngNegative::new(&mut host)?;
+
+        let width = 8u32;
+        let height = 1024u32; // > 512px tile height to exercise multiple bands
+        let bounds = DngRect::from_size_point(DngPoint::new(height as int32, width as int32));
+
+        negative.set_color_channels(3);
+        let neutral = DngVector::from_values(&[1.0, 1.0, 1.0])?;
+        negative.set_camera_neutral(&neutral);
+        let mut profile = DngCameraProfile::new();
+        let mut cm = DngMatrix::new();
+        cm.set_identity(3)?;
+        profile.set_color_matrix1(&cm);
+        negative.add_profile(profile);
+
+        let mut pixels = Vec::with_capacity((width * height * 3) as usize);
+        for row in 0..height {
+            for col in 0..width {
+                let v = ((row * width + col) % 256) as f32 / 300.0;
+                pixels.push(v);
+                pixels.push(v * 0.8);
+                pixels.push(v * 0.5);
+            }
+        }
+
+        let stage3: ImageRef = DngSimpleImage::from_buffer(DngPixelBuffer::with_planar_config(
+            bounds,
+            0,
+            3,
+            ttFloat,
+            pcInterleaved,
+            PixelData::F32(pixels),
+        )?)?
+        .into_image_ref()?;
+        negative.set_stage3_image(Some(stage3));
+        negative.set_default_crop_size_u32(width, height);
+
+        let mut r1 = DngRender::new(&negative)?;
+        r1.set_threads(1);
+        let out1 = r1.render(&negative)?;
+
+        let mut r4 = DngRender::new(&negative)?;
+        r4.set_threads(4);
+        let out4 = r4.render(&negative)?;
+
+        let mut b1 = DngPixelBuffer::with_planar_config(
+            bounds,
+            0,
+            3,
+            ttByte,
+            pcInterleaved,
+            DngPixelBuffer::allocate_data(bounds, 3, ttByte)?,
+        )?;
+        let mut b4 = DngPixelBuffer::with_planar_config(
+            bounds,
+            0,
+            3,
+            ttByte,
+            pcInterleaved,
+            DngPixelBuffer::allocate_data(bounds, 3, ttByte)?,
+        )?;
+        out1.read().unwrap().do_get(&mut b1)?;
+        out4.read().unwrap().do_get(&mut b4)?;
+        assert_eq!(b1.as_u8_slice().unwrap(), b4.as_u8_slice().unwrap());
 
         Ok(())
     }

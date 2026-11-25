@@ -4,16 +4,12 @@ Appended by Agent B2 (2026-11-15). Covers cross-agent mismatches discovered
 while porting `dng_read_image`, `dng_update_meta`, `dng_image_writer`,
 `dng_render`, and finishing `dng_bad_pixels`.
 
-## Status snapshot (batch 2)
+## Status snapshot (post-integration)
 
-* **Compiles clean (B-owned)**: `dng_bad_pixels`, `dng_read_image`,
-  `dng_update_meta`, `dng_image_writer`, `dng_render`, `dng_lens_correction`
-  (TEMP stub), `dng_negative` (TEMP stub — superseded, see below).
-* **Blocked on A**: as of this note the crate does not link because
-  `dng_negative.rs` / `dng_misc_opcodes.rs` / `dng_camera_profile.rs` /
-  `dng_xmp.rs` / `dng_opcodes.rs` / `dng_opcode_list.rs` are mid-edit on A's
-  side (transient errors). All B modules are written against the
-  NEGATIVE_API.md contract and A's *real* `dng_negative.rs` API once landed.
+* All `dng-sdk` modules compile and pass unit tests.
+* `dng_lens_correction` TEMP stub has been replaced with the full port.
+* `dng_image_writer` now uses `tcUniqueCameraModel` and `tcCFARepeatPatternDim`
+  from `dng_core::dng_tags` directly and updates offsets via `set_tag_u64_values`.
 
 ## Seam history — IMPORTANT for integration
 

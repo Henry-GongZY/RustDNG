@@ -16,12 +16,11 @@
 // Rust port stores `Box<dyn TiffTagValue>` value objects (see DESIGN.md).
 
 use crate::dng_errors::{DngError, DngResult};
-use crate::dng_exceptions::program_error;
 use crate::dng_fingerprint::DngFingerprint;
 use crate::dng_stream::DngStream;
 use crate::dng_string::DngString;
 use crate::dng_tag_types::*;
-use crate::dng_types::{int16, int32, int64, real32, real64, uint16, uint32, uint64, uint8};
+use crate::dng_types::{int32, real32, real64, uint16, uint32, uint64, uint8};
 
 /// Port of `tiff_tag` (abstract value base).
 pub trait TiffTag: Send + Sync {
@@ -1015,9 +1014,4 @@ mod tests {
         let mut stream = DngMemoryStream::new().stream();
         assert!(tag.put(&mut stream).is_err());
     }
-
-    #[allow(unused)]
-    fn unused_types(_: int16, _: int32, _: int64, _: program_error_marker) {}
-
-    type program_error_marker = crate::dng_errors::DngError;
 }

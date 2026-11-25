@@ -143,7 +143,7 @@ pub struct DngFunctionGammaEncodeRec709 {
 impl DngFunctionGammaEncodeRec709 {
     fn new() -> Self {
         DngFunctionGammaEncodeRec709 {
-            alpha: 1.099_296_826_809_442_9,
+            alpha: 1.099_296_826_809_443,
             beta: 0.018_053_968_510_807_8,
             slope: 4.5,
             gamma: 0.45,
@@ -423,8 +423,8 @@ fn build_srgb_linear() -> DngResult<DngColorSpace> {
     let mut s = DngColorSpace::empty();
     s.gamma = GammaKind::Identity;
     s.icc_profile = Some(profiles::KSRGBLINEARPROFILEDATA.as_slice());
-    s.matrix_to_pcs = space_srgb().matrix_to_pcs.clone();
-    s.matrix_from_pcs = space_srgb().matrix_from_pcs.clone();
+    s.matrix_to_pcs = space_srgb().matrix_to_pcs;
+    s.matrix_from_pcs = space_srgb().matrix_from_pcs;
     Ok(s)
 }
 define_space!(space_srgb_linear, build_srgb_linear);
@@ -434,8 +434,8 @@ fn build_adobe_rgb_linear() -> DngResult<DngColorSpace> {
     let mut s = DngColorSpace::empty();
     s.gamma = GammaKind::Identity;
     s.icc_profile = Some(profiles::KADOBERGBLINEARPROFILEDATA.as_slice());
-    s.matrix_to_pcs = space_adobe_rgb().matrix_to_pcs.clone();
-    s.matrix_from_pcs = space_adobe_rgb().matrix_from_pcs.clone();
+    s.matrix_to_pcs = space_adobe_rgb().matrix_to_pcs;
+    s.matrix_from_pcs = space_adobe_rgb().matrix_from_pcs;
     Ok(s)
 }
 define_space!(space_adobe_rgb_linear, build_adobe_rgb_linear);
@@ -445,8 +445,8 @@ fn build_pro_photo_linear() -> DngResult<DngColorSpace> {
     let mut s = DngColorSpace::empty();
     s.gamma = GammaKind::Identity;
     s.icc_profile = Some(profiles::KPROPHOTOLINEARPROFILEDATA.as_slice());
-    s.matrix_to_pcs = space_pro_photo().matrix_to_pcs.clone();
-    s.matrix_from_pcs = space_pro_photo().matrix_from_pcs.clone();
+    s.matrix_to_pcs = space_pro_photo().matrix_to_pcs;
+    s.matrix_from_pcs = space_pro_photo().matrix_from_pcs;
     Ok(s)
 }
 define_space!(space_pro_photo_linear, build_pro_photo_linear);
@@ -568,7 +568,7 @@ mod tests {
         // Rec2020 uses the Rec709 two-part curve.
         let f = DngFunctionGammaEncodeRec709::get();
         let e = f.evaluate(0.5);
-        assert!((e - (1.0992968268094429 * 0.5f64.powf(0.45) - 0.0992968268094429)).abs() < 1e-12);
+        assert!((e - (1.099_296_826_809_443 * 0.5f64.powf(0.45) - 0.0992968268094429)).abs() < 1e-12);
         assert!((f.evaluate_inverse(e) - 0.5).abs() < 1e-12);
         // Linear segment.
         assert_eq!(f.evaluate(0.01), 0.045);

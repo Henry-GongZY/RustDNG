@@ -34,13 +34,6 @@ pub fn is_ascii_bytes(s: &[u8]) -> bool {
     s.iter().all(|&c| c & 0x80 == 0)
 }
 
-/// C++ `strlenAsUint32` equivalent: length of a NUL-terminated slice
-/// (the Rust port works on slices without interior NULs, so this is `len`).
-#[inline]
-fn strlen_as_uint32(s: &[u8]) -> uint32 {
-    s.len() as uint32
-}
-
 /// Port of `dng_string`.
 #[derive(Debug, Clone, Default, Eq)]
 pub struct DngString {
@@ -259,7 +252,7 @@ impl DngString {
     }
 
     fn validate_decoded(a_char: uint32, _offset: usize) -> (uint32, bool) {
-        if a_char < 0x7F || a_char > 0x0010_FFFF {
+        if !(0x7F..=0x0010_FFFF).contains(&a_char) {
             (kREPLACEMENT_CHARACTER, false)
         } else {
             (a_char, true)
@@ -574,7 +567,7 @@ impl DngString {
     pub fn set_uppercase(&mut self) {
         if let Some(data) = &mut self.data {
             for c in data.iter_mut() {
-                if (b'a'..=b'z').contains(c) {
+                if c.is_ascii_lowercase() {
                     *c = *c - b'a' + b'A';
                 }
             }
@@ -585,7 +578,7 @@ impl DngString {
     pub fn set_lowercase(&mut self) {
         if let Some(data) = &mut self.data {
             for c in data.iter_mut() {
-                if (b'A'..=b'Z').contains(c) {
+                if c.is_ascii_uppercase() {
                     *c = *c - b'A' + b'a';
                 }
             }
@@ -833,7 +826,7 @@ impl std::fmt::Display for DngString {
 }
 
 impl From<&str> for DngString {
-    fn from(s: &str) -> Self {
+    fn from(_s: &str) -> Self {
         DngString::from_bytes("s".as_bytes())
     }
 }
@@ -917,7 +910,7 @@ fn assign_system_encoding(s: &[u8]) -> Vec<u8> {
     let mut utf16: Vec<uint16> = Vec::with_capacity(s.len() + 1);
 
     for &b in s {
-        if b < 0x80 || b >= 0xA0 {
+        if !(0x80..0xA0).contains(&b) {
             utf16.push(b as uint16);
         } else {
             match WIN1252_HIGH[(b - 0x80) as usize] {
@@ -1212,7 +1205,7 @@ mod tests {
         assert!(s.valid_system_encoding());
 
         // Unmappable character gets '?'
-        let mut t = DngString::from_bytes("日本".as_bytes());
+        let t = DngString::from_bytes("日本".as_bytes());
         let enc = t.get_system_encoding();
         assert_eq!(enc, b"??");
     }

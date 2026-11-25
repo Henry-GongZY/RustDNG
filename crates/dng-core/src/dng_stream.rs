@@ -23,7 +23,7 @@
 // `DngStreamDoubleBuffered` view borrows its parent stream.
 
 use crate::dng_exceptions::{eof_failure, program_error};
-use crate::dng_errors::{DngError, DngResult};
+use crate::dng_errors::DngResult;
 use crate::dng_rational::{DngSRational, DngURational};
 use crate::dng_tag_types::*;
 use crate::dng_types::{int16, int32, int64, int8, real32, real64, uint16, uint32, uint64, uint8};
@@ -1253,8 +1253,8 @@ impl<'s, 'a> DngStreamContiguousReadHint<'s, 'a> {
                 min_uint64(crate::dng_globals::get_dng_max_stream_buffer_size() as uint64, count);
 
             // Adjust to make an exact number of buffers fit.
-            let num_buffers = (count + new_buffer_size - 1) / new_buffer_size;
-            new_buffer_size = (count + num_buffers - 1) / num_buffers;
+            let num_buffers = count.div_ceil(new_buffer_size);
+            new_buffer_size = count.div_ceil(num_buffers);
 
             // Round up to a block size.
             new_buffer_size = (new_buffer_size + block_round) & block_mask;
@@ -1395,8 +1395,8 @@ mod tests {
         assert_eq!(s.get_uint8().unwrap(), 1);
         s.set_read_position(4).unwrap_err();
         s.set_read_position(3).unwrap();
-        assert!(matches!(s.get_uint8(), Err(DngError::EndOfFile)));
-        assert!(matches!(s.get_uint32(), Err(DngError::EndOfFile)));
+        assert!(matches!(s.get_uint8(), Err(crate::dng_errors::DngError::EndOfFile)));
+        assert!(matches!(s.get_uint32(), Err(crate::dng_errors::DngError::EndOfFile)));
     }
 
     #[test]
@@ -1457,7 +1457,7 @@ mod tests {
         assert!(s.data_in_buffer(4, 0));
 
         // from_static data() view.
-        let mut s2 = DngStream::from_static(b"abcd", 0);
+        let s2 = DngStream::from_static(b"abcd", 0);
         assert_eq!(s2.data(), Some(&b"abcd"[..]));
     }
 

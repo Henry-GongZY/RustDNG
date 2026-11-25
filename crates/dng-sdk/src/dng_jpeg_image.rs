@@ -21,7 +21,7 @@ use dng_core::dng_fingerprint::DngFingerprint;
 use dng_core::dng_memory::DngMemoryBlock;
 use dng_core::dng_point::DngPoint;
 use dng_core::dng_stream::DngStream;
-use dng_core::dng_tag_types::{ttByte, ttFloat, ttShort};
+use dng_core::dng_tag_types::ttShort;
 use dng_core::dng_tag_values::{ccJXL, ccLossyJPEG, piLinearRaw, sfFloatingPoint};
 use dng_core::dng_types::{int32, real32, uint32, uint64, uint8};
 use dng_core::DngResult;
@@ -341,7 +341,7 @@ impl DngJpegImage {
             ccLossyJPEG,
             DngPoint::new(512, 512),
             8,
-        );
+        )?;
 
         // Choose JPEG encode quality. Need a higher quality for raw proxies
         // than non-raw proxies, since users often perform much greater color

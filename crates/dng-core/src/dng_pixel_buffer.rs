@@ -1093,13 +1093,6 @@ impl DngPixelBuffer {
         Ok(())
     }
 
-    /// Offset in elements of a pixel relative to the current base.
-    fn base_offset_of(&self, row: int32, col: int32, plane: uint32) -> isize {
-        (self.row_step as i64 * (row as i64 - self.area.t as i64)
-            + self.col_step as i64 * (col as i64 - self.area.l as i64)
-            + self.plane_step as i64 * (plane as i64 - self.plane as i64)) as isize
-    }
-
     /// `FlipH ()` — re-anchor the base at old pixel (t, r-1) and negate the
     /// column step (exactly the C++ pointer/step manipulation).
     pub fn flip_h(&mut self) -> DngResult<()> {

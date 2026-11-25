@@ -262,7 +262,7 @@ mod tests {
         assert_eq!(convert_uint32_to_int32(100).unwrap(), 100);
         assert!(convert_uint32_to_int32(3_000_000_000).is_err());
         assert_eq!(convert_double_to_int32(3.9).unwrap(), 3);
-        assert_eq!(convert_double_to_uint32(-1.0).is_err(), true);
+        assert!(convert_double_to_uint32(-1.0).is_err());
         assert_eq!(convert_double_to_uint32(4.2e9).unwrap(), 4_200_000_000u32);
     }
 }
