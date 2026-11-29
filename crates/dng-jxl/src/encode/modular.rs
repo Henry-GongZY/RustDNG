@@ -66,7 +66,7 @@ pub fn scan_max_residual(channels: &[&[i32]], dims: &[(u32, u32)]) -> u32 {
 /// two in [8, 64] covering the largest token.
 fn residual_alphabet(max_residual: u32) -> u32 {
     let needed = RESIDUAL_CONFIG.alphabet_size(max_residual);
-    needed.next_power_of_two().max(8).min(64)
+    needed.next_power_of_two().clamp(8, 64)
 }
 
 /// Write the MA config portion of GlobalModular:

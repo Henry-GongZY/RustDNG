@@ -139,7 +139,14 @@ pub fn decode_jxl(bytes: &[u8]) -> Result<JxlDecodedImage, JxlError> {
 
     // Convert f32 framebuffer to native depth.
     let count = width as usize * height as usize * channels as usize;
-    let mut data = Vec::with_capacity(count * (bits_per_sample as usize / 8).max(1));
+    let bytes_per_sample = if is_float || bits_per_sample > 16 {
+        4
+    } else if bits_per_sample > 8 {
+        2
+    } else {
+        1
+    };
+    let mut data = Vec::with_capacity(count * bytes_per_sample);
     let (min_val, max_val): (f32, f32) = if is_float {
         (f32::NEG_INFINITY, f32::INFINITY)
     } else {
@@ -160,11 +167,17 @@ pub fn decode_jxl(bytes: &[u8]) -> Result<JxlDecodedImage, JxlError> {
         } else if bits_per_sample <= 16 {
             let q = (v * 65535.0).round().clamp(0.0, 65535.0) as u16;
             data.extend_from_slice(&q.to_le_bytes());
+        } else if bits_per_sample <= 32 {
+            let max_q = if bits_per_sample == 32 {
+                u32::MAX as f64
+            } else {
+                ((1u64 << bits_per_sample) - 1) as f64
+            };
+            let q = ((v as f64) * max_q).round().clamp(0.0, max_q) as u32;
+            data.extend_from_slice(&q.to_le_bytes());
         } else {
-            // >16-bit integer samples: widen into f32 storage is not
-            // representable; store as f32 is wrong, so error out.
             return Err(JxlError::Unsupported(format!(
-                "integer bit depth {bits_per_sample} > 16 not supported by this facade"
+                "integer bit depth {bits_per_sample} > 32 not supported by this facade"
             )));
         }
     }

@@ -684,7 +684,7 @@ mod tests {
         assert_eq!(image.base.image_size.h, 64);
         assert_eq!(image.base.image_size.v, 64);
         assert_eq!(image.base.compression_code, ccLossyJPEG);
-        assert_eq!(image.base.uses_strips, false);
+        assert!(!image.base.uses_strips);
         assert_eq!(image.base.tiles.data.len(), 1);
     }
 

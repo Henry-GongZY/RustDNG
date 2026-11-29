@@ -6,6 +6,7 @@ license = "MIT"
 description = "JPEG XL decode (jxl-oxide) + hand-written pure-Rust modular-mode encoder for the RustDNG project"
 
 [dependencies]
+half = { workspace = true }
 # rayon feature is disabled on wasm: threads require atomics + cross-origin
 # isolation in browsers (unknown-unknown + wasm-bindgen), where rayon's pool
 # spawn would panic. On wasip1/wasmtime with 1 available thread the rayon
@@ -16,3 +17,17 @@ jxl-oxide = { version = "0.11", features = ["rayon"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 jxl-oxide = { version = "0.11", default-features = false }
+
+# Test-only: reference parsers used to validate hand-written headers
+# against the real decoder-side grammar (kept out of release builds).
+[dev-dependencies]
+jxl-bitstream = "0.6"
+jxl-coding = "0.6"
+jxl-vardct = "0.10"
+jxl-threadpool = "0.1"
+jxl-image = "0.12"
+jxl-oxide-common = "0.2"
+jxl-frame = "0.12"
+
+[lints]
+workspace = true

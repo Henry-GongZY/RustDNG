@@ -16,10 +16,8 @@
 // `CalculateFingerprint` lays it out (little-endian, tag_matrix data layout).
 //
 // PORT-NOTE(dng_camera_profile.cpp): `fMaskedRGBTables` (DNG 1.7 spectral
-// masking) and `fProfileGainTableMap` wire parse arrive with
-// dng_big_table/dng_gain_table_map completion; the fields are present with
-// the types defined in this crate (DngGainTableMap) and
-// INTEGRATION_NOTES.md.  `Parse`/`ParseExtended` reuse the dng-core
+// masking) and `fProfileGainTableMap` are wired via `DngMaskedRgbTables`
+// and `DngGainTableMap`.  `Parse`/`ParseExtended` reuse the dng-core
 // DngCameraProfileInfo parser for the tag set and add the extended-block
 // fields (hue-sat deltas, look table, tone curve) here.
 

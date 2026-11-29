@@ -178,7 +178,8 @@ impl DngLinearizePlane {
 
                         x *= scale;
 
-                        let x = x * ((0x0FFFF - dst_black_level) * 256) as real64;
+                        let x =
+                            x * (((0x0FFFFu32 - u32::from(dst_black_level)) * 256) as real64);
 
                         black_2d_i32.push(round_int32_f64(x));
                     }
@@ -248,7 +249,8 @@ impl DngLinearizePlane {
 
                     x *= scale;
 
-                    let x = x * ((0x0FFFF - dst_black_level) * 256) as real64;
+                    let x =
+                        x * (((0x0FFFFu32 - u32::from(dst_black_level)) * 256) as real64);
 
                     v.push(round_int32_f64(x));
                 }

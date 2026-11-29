@@ -8,3 +8,6 @@ license.workspace = true
 half = { workspace = true }
 flate2 = { workspace = true }
 crc32fast = { workspace = true }
+
+[lints]
+workspace = true

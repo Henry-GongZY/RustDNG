@@ -7,3 +7,6 @@ description = "Pure-Rust XMP data model + RDF/XML engine for the RustDNG project
 
 [dependencies]
 quick-xml = "0.37"
+
+[lints]
+workspace = true

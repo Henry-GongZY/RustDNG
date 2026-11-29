@@ -97,3 +97,45 @@ fn cli_validates_renders_and_writes_outputs() {
 
     let _ = std::fs::remove_dir_all(&tmp_dir);
 }
+
+#[test]
+fn cli_validates_official_sample_dngs_when_present() {
+    let sample_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../../vendor/extracted/dng_sdk_1_7_1/sample_files");
+    if !sample_dir.is_dir() {
+        return;
+    }
+
+    let mut dngs: Vec<std::path::PathBuf> = std::fs::read_dir(&sample_dir)
+        .unwrap()
+        .filter_map(|e| e.ok().map(|ent| ent.path()))
+        .filter(|p| p.extension().and_then(|s| s.to_str()) == Some("dng"))
+        .collect();
+    dngs.sort();
+    assert!(
+        !dngs.is_empty(),
+        "expected sample .dng files in {}",
+        sample_dir.display()
+    );
+
+    let bin = env!("CARGO_BIN_EXE_dng-validate");
+    for dng in &dngs {
+        let output = Command::new(bin)
+            .arg(dng.to_str().unwrap())
+            .output()
+            .unwrap();
+        let stdout = String::from_utf8_lossy(&output.stdout);
+        let stderr = String::from_utf8_lossy(&output.stderr);
+        assert!(
+            output.status.success(),
+            "dng-validate failed on {} ({}):\nstdout:\n{stdout}\nstderr:\n{stderr}",
+            dng.display(),
+            output.status
+        );
+        assert!(
+            stdout.contains("Validation complete"),
+            "missing Validation complete for {}:\n{stdout}",
+            dng.display()
+        );
+    }
+}

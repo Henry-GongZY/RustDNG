@@ -19,7 +19,7 @@ jobs:
       - name: Test
         run: cargo test --workspace
       - name: Clippy
-        run: cargo clippy --all-targets
+        run: cargo clippy --all-targets -- -D warnings
       - name: Examples
         run: cargo check --examples
       - name: Validate sample DNGs

@@ -6,10 +6,16 @@
 //! validated against `jxl-oxide` by the test suite.
 
 pub mod bitwriter;
+pub mod color_xyb;
+pub mod dct8x8;
 pub mod entropy;
 pub mod frame;
 pub mod headers;
 pub mod modular;
+// VarDCT lossy path: exercised by unit tests through Phases 3-5 and wired
+// into `encode_jxl` in Phase 6, so its items are test-only until then.
+#[cfg_attr(not(test), allow(dead_code))]
+pub mod vardct;
 
 use crate::container;
 use crate::{JxlError, JxlImage};
@@ -61,137 +67,147 @@ impl Default for JxlEncodeOptions {
 /// Encode a JXL image.
 ///
 /// - `quality >= 100` produces bit-exact lossless modular output.
-/// - `quality < 100` still uses the modular mode; samples are uniformly
-///   quantized before encoding (approximate lossy behavior — see
-///   PORTING_NOTES.md; full VarDCT is out of scope for this port).
+/// - `quality < 100` with 3/4 channels uses the VarDCT frequency-domain
+///   path: XYB color transform, 8x8 DCT, all-default quantization matrices,
+///   chroma-from-luma, no adaptive LF smoothing / Gaborish / EPF. Alpha
+///   (4th channel) is carried losslessly as a modular extra channel.
+/// - `quality < 100` with 1 channel (grayscale) keeps the modular mode with
+///   uniform sample quantization (VarDCT frames always encode 3 color
+///   channels; see PORTING_NOTES.md).
 /// - `effort` is accepted for API compatibility but ignored (single
-///   encoding strategy).
+///   encoding strategy per quality tier).
 pub fn encode_jxl(img: &JxlImage, opts: &JxlEncodeOptions) -> Result<Vec<u8>, JxlError> {
     img.validate()?;
 
-    let width = img.width;
-    let height = img.height;
-    let bits = img.bits;
-    let is_float = bits == 32;
-    let alpha = img.channels == 4;
-
-    // Samples as i32 planes in the modular domain:
-    // - integer depths: raw sample values (0..=(2^bits - 1))
-    // - float32: raw IEEE bit patterns (bitcast, decoded bit-exact)
-    let mut samples = extract_samples(img)?;
-
-    // Lossy quantization (quality < 100 only).
-    if opts.quality < 100.0 {
-        samples = quantize_samples(img, &samples, opts.quality);
-    }
-
-    let bit_depth = BitDepthSpec {
-        bits_per_sample: bits,
-        exponent_bits: if is_float { 8 } else { 0 },
-    };
-    let colour = match (img.channels, is_float) {
-        (1, false) => ColourSpec::GreySrgb,
-        (1, true) => ColourSpec::GreyLinear,
-        (_, false) => ColourSpec::Srgb,
-        (_, true) => ColourSpec::RgbLinear,
-    };
-
-    // ----- Codestream bit writer -----
-    let mut w = BitWriter::new();
-    write_signature(&mut w);
-    write_size_header(&mut w, width, height)?;
-    write_image_metadata(&mut w, &bit_depth, alpha, colour)?;
-
-    // The first frame starts byte-aligned after the image header
-    // (jxl-oxide zero-pads here before parsing the frame).
-    w.zero_pad_to_byte();
-
-    // FrameHeader.
-    frame::write_frame_header(&mut w, alpha);
-
-    // Sections: sizes depend on payload lengths, so build them first.
-    let geom = frame::group_geometry(width, height);
-    let num_channels = img.channels as usize;
-    let mut sections: Vec<Vec<u8>> = Vec::new();
-
-    if geom.num_groups == 1 {
-        // Everything (all channels fit one group) lives in the single
-        // LfGlobal section.
-        let mut sec = BitWriter::new();
-        sec.write_bits(1, 1); // LfChannelDequantization: all_default = true
-        let ch_refs: Vec<&[i32]> = samples.iter().map(|c| c.as_slice()).collect();
-        let dims: Vec<(u32, u32)> = vec![(width, height); num_channels];
-        modular::write_full_stream(&mut sec, &ch_refs, &dims);
-        sections.push(sec.finish());
+    // Lossy VarDCT path for color images (quality < 100).
+    let out = if opts.quality < 100.0 && img.channels >= 3 {
+        vardct::encode_vardct_codestream(img, opts.quality)?
     } else {
-        // LfGlobal: dequant + global MA config + modular header (no global
-        // channel data — every channel is larger than one group).
+        let width = img.width;
+        let height = img.height;
+        let bits = img.bits;
+        let is_float = bits == 32;
+        let alpha = img.channels == 4;
 
-        // Build all group slices first: each group decodes independently
-        // (group-local prediction context), so the residual alphabet must
-        // be sized against group-local residuals.
-        let mut groups: Vec<(Vec<Vec<i32>>, u32, u32)> = Vec::new();
-        for g in 0..geom.num_groups {
-            let col = g % geom.groups_per_row;
-            let row = g / geom.groups_per_row;
-            let x0 = col * 256;
-            let y0 = row * 256;
-            let gw = 256.min(width - x0);
-            let gh = 256.min(height - y0);
-            let mut planes = Vec::with_capacity(num_channels);
-            for c in 0..num_channels {
-                planes.push(group_slice(&samples[c], width, x0, y0, gw, gh));
-            }
-            groups.push((planes, gw, gh));
+        // Samples as i32 planes in the modular domain:
+        // - integer depths: raw sample values (0..=(2^bits - 1))
+        // - float32: raw IEEE bit patterns (bitcast, decoded bit-exact)
+        let mut samples = extract_samples(img)?;
+
+        // Lossy quantization (quality < 100 only, e.g. 1-channel grayscale).
+        if opts.quality < 100.0 {
+            samples = quantize_samples(img, &samples, opts.quality);
         }
 
-        let mut max_residual = 1u32;
-        for (planes, gw, gh) in &groups {
-            let refs: Vec<&[i32]> = planes.iter().map(|p| p.as_slice()).collect();
-            let dims = vec![(*gw, *gh); num_channels];
-            max_residual = max_residual.max(modular::scan_max_residual(&refs, &dims));
-        }
+        let bit_depth = BitDepthSpec {
+            bits_per_sample: bits,
+            exponent_bits: if is_float { 8 } else { 0 },
+        };
+        let colour = match (img.channels, is_float) {
+            (1, false) => ColourSpec::GreySrgb,
+            (1, true) => ColourSpec::GreyLinear,
+            (_, false) => ColourSpec::Srgb,
+            (_, true) => ColourSpec::RgbLinear,
+        };
 
-        let mut sec = BitWriter::new();
-        sec.write_bits(1, 1); // LfChannelDequantization: all_default = true
-        let alphabet = modular::write_ma_config(&mut sec, max_residual);
-        modular::write_modular_header(&mut sec);
-        sections.push(sec.finish());
+        // ----- Codestream bit writer -----
+        let mut w = BitWriter::new();
+        write_signature(&mut w);
+        write_size_header(&mut w, width, height)?;
+        write_image_metadata(&mut w, &bit_depth, alpha, colour)?;
 
-        // LfGroup sections: empty for untransformed modular frames.
-        for _ in 0..geom.num_lf_groups {
-            sections.push(Vec::new());
-        }
-        // HfGlobal: skipped entirely for modular frames (0 bytes).
-        sections.push(Vec::new());
+        // The first frame starts byte-aligned after the image header
+        // (jxl-oxide zero-pads here before parsing the frame).
+        w.zero_pad_to_byte();
 
-        // Pass groups: modular header + residual tokens for the group's
-        // channel slices.
-        for (planes, gw, gh) in &groups {
+        // FrameHeader.
+        frame::write_frame_header(&mut w, alpha);
+
+        // Sections: sizes depend on payload lengths, so build them first.
+        let geom = frame::group_geometry(width, height);
+        let num_channels = img.channels as usize;
+        let mut sections: Vec<Vec<u8>> = Vec::new();
+
+        if geom.num_groups == 1 {
+            // Everything (all channels fit one group) lives in the single
+            // LfGlobal section.
             let mut sec = BitWriter::new();
-            modular::write_modular_header(&mut sec);
-            let refs: Vec<&[i32]> = planes.iter().map(|p| p.as_slice()).collect();
-            let dims = vec![(*gw, *gh); num_channels];
-            modular::write_residuals(&mut sec, alphabet, &refs, &dims);
+            sec.write_bits(1, 1); // LfChannelDequantization: all_default = true
+            let ch_refs: Vec<&[i32]> = samples.iter().map(|c| c.as_slice()).collect();
+            let dims: Vec<(u32, u32)> = vec![(width, height); num_channels];
+            modular::write_full_stream(&mut sec, &ch_refs, &dims);
             sections.push(sec.finish());
-        }
-    }
+        } else {
+            // LfGlobal: dequant + global MA config + modular header (no global
+            // channel data — every channel is larger than one group).
 
-    // TOC + sections.
-    let toc_entries = frame::toc_entry_count(width, height);
-    if toc_entries != sections.len() {
-        return Err(JxlError::Encode(format!(
-            "internal: TOC entries {toc_entries} != sections {}",
-            sections.len()
-        )));
-    }
-    let sizes: Vec<u32> = sections.iter().map(|s| s.len() as u32).collect();
-    frame::write_toc(&mut w, &sizes);
-    w.zero_pad_to_byte();
-    let mut out = w.finish();
-    for sec in &sections {
-        out.extend_from_slice(sec);
-    }
+            // Build all group slices first: each group decodes independently
+            // (group-local prediction context), so the residual alphabet must
+            // be sized against group-local residuals.
+            let mut groups: Vec<(Vec<Vec<i32>>, u32, u32)> = Vec::new();
+            for g in 0..geom.num_groups {
+                let col = g % geom.groups_per_row;
+                let row = g / geom.groups_per_row;
+                let x0 = col * 256;
+                let y0 = row * 256;
+                let gw = 256.min(width - x0);
+                let gh = 256.min(height - y0);
+                let mut planes = Vec::with_capacity(num_channels);
+                for sample in samples.iter().take(num_channels) {
+                    planes.push(group_slice(sample, width, x0, y0, gw, gh));
+                }
+                groups.push((planes, gw, gh));
+            }
+
+            let mut max_residual = 1u32;
+            for (planes, gw, gh) in &groups {
+                let refs: Vec<&[i32]> = planes.iter().map(|p| p.as_slice()).collect();
+                let dims = vec![(*gw, *gh); num_channels];
+                max_residual = max_residual.max(modular::scan_max_residual(&refs, &dims));
+            }
+
+            let mut sec = BitWriter::new();
+            sec.write_bits(1, 1); // LfChannelDequantization: all_default = true
+            let alphabet = modular::write_ma_config(&mut sec, max_residual);
+            modular::write_modular_header(&mut sec);
+            sections.push(sec.finish());
+
+            // LfGroup sections: empty for untransformed modular frames.
+            for _ in 0..geom.num_lf_groups {
+                sections.push(Vec::new());
+            }
+            // HfGlobal: skipped entirely for modular frames (0 bytes).
+            sections.push(Vec::new());
+
+            // Pass groups: modular header + residual tokens for the group's
+            // channel slices.
+            for (planes, gw, gh) in &groups {
+                let mut sec = BitWriter::new();
+                modular::write_modular_header(&mut sec);
+                let refs: Vec<&[i32]> = planes.iter().map(|p| p.as_slice()).collect();
+                let dims = vec![(*gw, *gh); num_channels];
+                modular::write_residuals(&mut sec, alphabet, &refs, &dims);
+                sections.push(sec.finish());
+            }
+        }
+
+        // TOC + sections.
+        let toc_entries = frame::toc_entry_count(width, height);
+        if toc_entries != sections.len() {
+            return Err(JxlError::Encode(format!(
+                "internal: TOC entries {toc_entries} != sections {}",
+                sections.len()
+            )));
+        }
+        let sizes: Vec<u32> = sections.iter().map(|s| s.len() as u32).collect();
+        frame::write_toc(&mut w, &sizes);
+        w.zero_pad_to_byte();
+        let mut out = w.finish();
+        for sec in &sections {
+            out.extend_from_slice(sec);
+        }
+        out
+    };
 
     // ----- Container or bare codestream -----
     if opts.exif.is_some() || opts.xmp.is_some() || opts.icc.is_some() {
@@ -212,28 +228,28 @@ fn extract_samples(img: &JxlImage) -> Result<Vec<Vec<i32>>, JxlError> {
     let mut planes = vec![vec![0i32; w * h]; c];
     match img.bits {
         8 => {
-            for i in 0..w * h {
-                for ch in 0..c {
-                    planes[ch][i] = img.data[i * c + ch] as i32;
+            for (ch, plane) in planes.iter_mut().enumerate() {
+                for (i, dst) in plane.iter_mut().enumerate() {
+                    *dst = img.data[i * c + ch] as i32;
                 }
             }
         }
         16 => {
-            for i in 0..w * h {
-                for ch in 0..c {
+            for (ch, plane) in planes.iter_mut().enumerate() {
+                for (i, dst) in plane.iter_mut().enumerate() {
                     let off = (i * c + ch) * 2;
                     let b = &img.data[off..off + 2];
-                    planes[ch][i] = u16::from_le_bytes([b[0], b[1]]) as i32;
+                    *dst = u16::from_le_bytes([b[0], b[1]]) as i32;
                 }
             }
         }
         32 => {
-            for i in 0..w * h {
-                for ch in 0..c {
+            for (ch, plane) in planes.iter_mut().enumerate() {
+                for (i, dst) in plane.iter_mut().enumerate() {
                     let off = (i * c + ch) * 4;
                     let mut b = [0u8; 4];
                     b.copy_from_slice(&img.data[off..off + 4]);
-                    planes[ch][i] = f32::from_le_bytes(b).to_bits() as i32;
+                    *dst = f32::from_le_bytes(b).to_bits() as i32;
                 }
             }
         }

@@ -1693,7 +1693,7 @@ mod tests {
             )
             .unwrap());
         assert_eq!(e.exposure_time, DngURational::new(1, 125));
-        assert_eq!(e.shutter_speed_value.not_valid(), false);
+        assert!(!e.shutter_speed_value.not_valid());
     }
 
     #[test]

@@ -47,6 +47,49 @@ pub struct DngBmffBox {
 }
 
 impl DngBmffBox {
+    /// Construct a BMFF box from a 4-byte name and payload bytes.
+    pub fn from_bytes(name: [uint8; 4], bytes: &[uint8]) -> DngResult<Self> {
+        let mut block = DngMemoryBlock::new(bytes.len() as uint32)?;
+        if !bytes.is_empty() {
+            block.buffer_mut().copy_from_slice(bytes);
+        }
+        let payload_len = bytes.len() as uint64;
+        let stored_length = if payload_len + 8 > 0xFFFF_FFFF {
+            1
+        } else {
+            (payload_len + 8) as uint32
+        };
+        let real_length = payload_len + if stored_length == 1 { 16 } else { 8 };
+        Ok(DngBmffBox {
+            stored_length,
+            real_length,
+            offset: 0,
+            name,
+            content: Some(block),
+        })
+    }
+
+    /// Clone this box including its payload bytes.
+    pub fn try_clone(&self) -> DngResult<Self> {
+        let content = match &self.content {
+            Some(block) => {
+                let mut copy = DngMemoryBlock::new(block.logical_size())?;
+                if block.logical_size() > 0 {
+                    copy.buffer_mut().copy_from_slice(block.buffer());
+                }
+                Some(copy)
+            }
+            None => None,
+        };
+        Ok(DngBmffBox {
+            stored_length: self.stored_length,
+            real_length: self.real_length,
+            offset: self.offset,
+            name: self.name,
+            content,
+        })
+    }
+
     /// Box name as a string (lossy for non-UTF-8 names).
     pub fn name_str(&self) -> String {
         self.name.iter().map(|&b| b as char).collect()

@@ -343,9 +343,9 @@ impl DngInfo {
                         parent_code,
                     )?;
                 }
-
-                searched_ifds = search_limit;
             }
+
+            searched_ifds = search_limit;
         }
 
         // Parse SubIFDs in Chained IFDs.  Don't currently need to make this
@@ -1799,7 +1799,7 @@ impl DngInfo {
         let mut private_name = DngString::new();
 
         {
-            let mut buffer = vec![0u8; 64];
+            let mut buffer = [0u8; 64];
 
             stream.set_read_position(self.shared.dng_private_data_offset)?;
 
@@ -2402,8 +2402,6 @@ fn safe_uint32_sub(a: uint32, b: uint32) -> uint32 {
     a.checked_sub(b).unwrap_or(0)
 }
 
-#[allow(unused)]
-
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
@@ -2411,15 +2409,14 @@ mod tests {
     use super::*;
     use dng_core::dng_memory_stream::DngMemoryStream;
     use dng_core::dng_tags::{
-        tcBitsPerSample, tcBlackLevelRepeatDim, tcCFARepeatPatternDim, tcCFAPattern,
-        tcCFAPlaneColor, tcCFALayout, tcActiveArea, tcCompression, tcDNGBackwardVersion,
-        tcDNGVersion, tcImageLength, tcImageWidth, tcNewSubFileType, tcOrientation,
-        tcPhotometricInterpretation, tcUniqueCameraModel, tcWhiteLevel, tcBlackLevel,
+        tcBitsPerSample, tcBlackLevelRepeatDim, tcCFARepeatPatternDim, tcCompression,
+        tcDNGBackwardVersion, tcDNGVersion, tcImageLength, tcImageWidth, tcNewSubFileType,
+        tcOrientation, tcPhotometricInterpretation, tcUniqueCameraModel,
     };
     use dng_core::dng_tag_types::{ttAscii, ttByte, ttLong, ttRational, ttShort};
     use dng_core::dng_tag_values::{
         magicBigTIFF, magicExtendedProfile, magicOlympusA, magicOlympusB, magicPanasonic,
-        magicRawCache, magicTIFF, piBlackIsZero, piCFA, sfMainImage,
+        magicRawCache, magicTIFF, piCFA, sfMainImage,
     };
 
     // ------------------------------------------------------------------
@@ -2710,7 +2707,7 @@ mod tests {
         let mut block_entries: Vec<(u16, u16, u32, Vec<u8>)> = Vec::new();
         let mut block_data: Vec<u8> = Vec::new();
 
-        let mut push_be = |entries: &mut Vec<(u16, u16, u32, Vec<u8>)>,
+        let push_be = |entries: &mut Vec<(u16, u16, u32, Vec<u8>)>,
                            data: &mut Vec<u8>,
                            base: u32,
                            tag: u16,
@@ -3132,6 +3129,7 @@ mod tests {
         assert!(found, "extra profile not found by name");
     }
 
+    #[test]
     fn parse_minimal_dng() {
         let ifd = Ifd {
             entries: main_ifd_entries(),
@@ -3357,7 +3355,7 @@ mod tests {
         let stage1_ref: dng_core::ImageRef = std::sync::Arc::new(std::sync::RwLock::new(stage1));
 
         {
-            let mut img = stage1_ref.write().unwrap();
+            let img = stage1_ref.write().unwrap();
 
             let area = img.bounds();
 

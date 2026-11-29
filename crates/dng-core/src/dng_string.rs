@@ -948,9 +948,7 @@ fn extract_system_encoding(s: &DngString) -> Vec<u8> {
             }
         }
 
-        if x < 0x80 {
-            out.push(x as u8);
-        } else if x < 0x100 && !(0x80..0xA0).contains(&x) {
+        if x < 0x80 || (x < 0x100 && !(0x80..0xA0).contains(&x)) {
             out.push(x as u8);
         } else if x < 0x100 {
             // In 0x80..0xA0: check the 1252 high table.

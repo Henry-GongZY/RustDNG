@@ -73,6 +73,14 @@ impl BitWriter {
         self.buf.len() * 8 + self.bit_pos
     }
 
+    /// Append whole bytes (writer must currently be byte-aligned). Used to
+    /// concatenate finished byte-aligned sections into one continuous
+    /// single-group section bitstream.
+    pub fn write_bytes(&mut self, bytes: &[u8]) {
+        debug_assert!(self.bit_pos == 0 && self.current == 0);
+        self.buf.extend_from_slice(bytes);
+    }
+
     /// Finish and return the bytes.
     pub fn finish(mut self) -> Vec<u8> {
         self.zero_pad_to_byte();

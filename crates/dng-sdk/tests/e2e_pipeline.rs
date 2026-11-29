@@ -764,3 +764,319 @@ fn e2e_preview_list_and_gain_map_subifd_roundtrip() -> DngResult<()> {
 
     Ok(())
 }
+
+#[test]
+fn e2e_big_tiff_write_and_read_roundtrip() -> DngResult<()> {
+    let mut host = DngHost::new();
+    let (w, h) = (16u32, 16u32);
+    let stage1 = make_u16_image(w, h, 1, |r, c, _| (r * 100 + c * 10 + 1000) as u16)?;
+
+    let mut negative = DngNegative::new(&mut host)?;
+    negative.set_rgb();
+    negative.set_bayer_mosaic(1);
+    negative.set_stage1_image(Some(stage1));
+    negative.set_white_level(65535, 0);
+    negative.set_default_crop_size_u32(w, h);
+    let mut profile = DngCameraProfile::new();
+    profile.set_name("TestProfile");
+    profile.set_color_matrix1(&DngMatrix::from_rows(
+        3,
+        3,
+        &[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+    )?);
+    negative.add_profile(profile);
+
+    let mut mem = DngMemoryStream::new().stream();
+    mem.set_big_endian(false);
+    let mut writer = DngImageWriter::new();
+    writer.set_force_big_tiff(true);
+    writer.write_dng(&mut host, &mut mem, &mut negative, dngVersion_1_4_0_0, false, true)?;
+    mem.flush()?;
+
+    mem.set_read_position(0)?;
+    let len = mem.length() as u32;
+    let bytes = mem.get(len)?;
+    assert!(bytes.len() > 16);
+    assert_eq!(&bytes[0..4], &[0x49, 0x49, 43, 0]); // "II" + magicBigTIFF (43)
+
+    let mut read_stream = DngStream::from_static(&bytes, 0);
+    read_stream.set_big_endian(false);
+
+    let mut info = DngInfo::new();
+    info.parse(&mut host, &mut read_stream)?;
+    info.post_parse(&mut host)?;
+    assert_eq!(info.magic, dng_core::dng_tag_values::magicBigTIFF);
+    assert!(info.is_valid_dng());
+
+    let mut neg2 = DngNegative::new(&mut host)?;
+    neg2.parse(&mut host, &mut read_stream, &mut info)?;
+    neg2.post_parse(&mut host, &mut read_stream, &mut info)?;
+    neg2.read_stage1_image(&mut host, &mut read_stream, &mut info)?;
+    neg2.build_stage2_image(&mut host)?;
+    neg2.build_stage3_image(&mut host, 0)?;
+
+    let mut render = DngRender::new(&neg2)?;
+    let rendered = render.render(&neg2)?;
+    let guard = rendered.read().unwrap();
+    assert_eq!(guard.bounds().w(), w);
+    assert_eq!(guard.bounds().h(), h);
+    Ok(())
+}
+
+#[test]
+fn e2e_depth_map_and_enhanced_image_subifd_roundtrip() -> DngResult<()> {
+    use dng_core::dng_tag_values::dngVersion_1_5_0_0;
+    use dng_core::DngURational;
+
+    let mut host = DngHost::new();
+    let (w, h) = (16u32, 16u32);
+    let stage1 = make_u16_image(w, h, 1, |r, c, _| (r * 80 + c * 8 + 500) as u16)?;
+
+    let mut negative = DngNegative::new(&mut host)?;
+    negative.set_rgb();
+    negative.set_bayer_mosaic(1);
+    negative.set_stage1_image(Some(stage1));
+    negative.set_white_level(65535, 0);
+    negative.set_default_crop_size_u32(w, h);
+    let mut profile = DngCameraProfile::new();
+    profile.set_name("TestProfile");
+    profile.set_color_matrix1(&DngMatrix::from_rows(
+        3,
+        3,
+        &[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0],
+    )?);
+    negative.add_profile(profile);
+
+    // Attach a synthetic 16-bit depth map.
+    let depth_img = make_u16_image(w, h, 1, |r, c, _| ((r * 100 + c * 10) & 0xFFFF) as u16)?;
+    negative.set_depth_map(Some(depth_img));
+    negative.set_depth_format(1);
+    negative.set_depth_near(DngURational::new(1, 2));
+    negative.set_depth_far(DngURational::new(10, 1));
+    negative.set_depth_units(1);
+    negative.set_depth_measure_type(1);
+
+    // Attach a distinct enhanced stage-3 image + EnhanceParams.
+    let enh_img = make_u16_image(w, h, 3, |r, c, p| match p {
+        0 => 1000 + c as u16,
+        1 => 2000 + r as u16,
+        _ => 3000,
+    })?;
+    negative.set_stage3_image(Some(enh_img));
+    negative.enhance_params = DngString::from_bytes(b"enhance=1");
+
+    let mut mem = DngMemoryStream::new().stream();
+    mem.set_big_endian(false);
+    let mut writer = DngImageWriter::new();
+    writer.write_dng(&mut host, &mut mem, &mut negative, dngVersion_1_5_0_0, false, false)?;
+    mem.flush()?;
+
+    mem.set_read_position(0)?;
+    let len = mem.length() as u32;
+    let bytes = mem.get(len)?;
+    let mut read_stream = DngStream::from_static(&bytes, 0);
+    read_stream.set_big_endian(false);
+
+    let mut info = DngInfo::new();
+    info.parse(&mut host, &mut read_stream)?;
+    info.post_parse(&mut host)?;
+    assert!(info.is_valid_dng());
+    assert!(info.shared.dng_version >= dngVersion_1_5_0_0);
+    assert!(info.depth_index >= 0, "expected sfDepthMap SubIFD");
+    assert!(info.enhanced_index >= 0, "expected sfEnhancedImage SubIFD");
+
+    let mut neg2 = DngNegative::new(&mut host)?;
+    neg2.parse(&mut host, &mut read_stream, &mut info)?;
+    neg2.post_parse(&mut host, &mut read_stream, &mut info)?;
+    assert_eq!(neg2.depth_format(), 1);
+    assert_eq!(*neg2.depth_near(), DngURational::new(1, 2));
+    assert_eq!(*neg2.depth_far(), DngURational::new(10, 1));
+    assert_eq!(neg2.depth_units(), 1);
+    assert_eq!(neg2.depth_measure_type(), 1);
+    assert_eq!(neg2.enhance_params.get(), b"enhance=1");
+
+    neg2.read_depth_map(&mut host, &mut read_stream, &mut info)?;
+    {
+        let read_depth = neg2.raw_depth_map().expect("raw_depth_map must be read");
+        let depth_guard = read_depth.read().unwrap();
+        assert_eq!(depth_guard.bounds().w(), w);
+        assert_eq!(depth_guard.bounds().h(), h);
+        let mut dbuf = DngPixelBuffer::with_planar_config(
+            DngRect::from_corners(0, 0, h as i32, w as i32),
+            0,
+            1,
+            ttShort,
+            pcInterleaved,
+            PixelData::U16(vec![0u16; (w * h) as usize]),
+        )?;
+        depth_guard.get(&mut dbuf, dng_core::dng_image::EdgeOption::EdgeZero, 0, 0)?;
+        assert_eq!(dbuf.const_pixel_u16(3, 5, 0)?, 350);
+    }
+
+    neg2.read_enhanced_image(&mut host, &mut read_stream, &mut info)?;
+    let read_enh = neg2.stage3_image().expect("enhanced stage3_image must be read");
+    let enh_guard = read_enh.read().unwrap();
+    assert_eq!(enh_guard.bounds().w(), w);
+    assert_eq!(enh_guard.bounds().h(), h);
+    assert_eq!(enh_guard.planes(), 3);
+    let mut ebuf = DngPixelBuffer::with_planar_config(
+        DngRect::from_corners(0, 0, h as i32, w as i32),
+        0,
+        3,
+        ttShort,
+        pcInterleaved,
+        PixelData::U16(vec![0u16; (w * h * 3) as usize]),
+    )?;
+    enh_guard.get(&mut ebuf, dng_core::dng_image::EdgeOption::EdgeZero, 0, 0)?;
+    assert_eq!(ebuf.const_pixel_u16(2, 4, 0)?, 1004);
+    assert_eq!(ebuf.const_pixel_u16(2, 4, 1)?, 2002);
+    assert_eq!(ebuf.const_pixel_u16(2, 4, 2)?, 3000);
+
+    Ok(())
+}
+
+#[test]
+fn e2e_jxl_bmff_container_write_and_read_roundtrip() -> DngResult<()> {
+    use dng_sdk::dng_bmff::{DngBmffBox, DngBmffIo};
+    use dng_sdk::dng_negative::DngMetadata;
+
+    let (w, h) = (8u32, 6u32);
+    let img = make_u16_image(w, h, 3, |r, c, p| match p {
+        0 => (1000 + c * 200) as u16,
+        1 => (2000 + r * 300) as u16,
+        _ => 4000,
+    })?;
+
+    let mut meta = DngMetadata::new();
+    meta.exif.make = DngString::from_bytes(b"RustDNG");
+    meta.exif.model = DngString::from_bytes(b"BMFF-Cam");
+    meta.exif.iso_speed_ratings[0] = 200;
+    meta.xmp.set("http://ns.adobe.com/xap/1.0/", "CreatorTool", "RustDNG");
+
+    let extra = DngBmffBox::from_bytes(*b"test", b"bmff-extra")?;
+
+    let mut mem = DngMemoryStream::new().stream();
+    let mut writer = DngImageWriter::new();
+    {
+        let img_guard = img.read().unwrap();
+        writer.write_jxl_bmff_container(
+            &mut mem,
+            &*img_guard,
+            Some(&meta),
+            true,
+            true,
+            false,
+            &[extra],
+        )?;
+    }
+    mem.flush()?;
+
+    mem.set_read_position(0)?;
+    let len = mem.length() as u32;
+    let bytes = mem.get(len)?;
+
+    let mut read_stream = DngStream::from_static(&bytes, 0);
+    let mut bmff = DngBmffIo::new();
+    bmff.read(&mut read_stream)?;
+
+    let names: Vec<String> = bmff
+        .boxes
+        .iter()
+        .flatten()
+        .map(|b| b.name_str())
+        .collect();
+    assert!(names.contains(&"JXL ".to_string()), "missing JXL  box: {names:?}");
+    assert!(names.contains(&"ftyp".to_string()), "missing ftyp box: {names:?}");
+    assert!(names.contains(&"Exif".to_string()), "missing Exif box: {names:?}");
+    assert!(names.contains(&"xml ".to_string()), "missing xml  box: {names:?}");
+    assert!(names.contains(&"test".to_string()), "missing test box: {names:?}");
+    assert!(names.contains(&"jxlc".to_string()), "missing jxlc box: {names:?}");
+
+    // Verify the container itself is a valid JXL ISO-BMFF file decodable by dng-jxl.
+    let decoded = dng_jxl::decode_jxl(&bytes).expect("BMFF JXL container should decode");
+    assert_eq!(decoded.width, w);
+    assert_eq!(decoded.height, h);
+    assert_eq!(decoded.channels, 3);
+
+    Ok(())
+}
+
+#[test]
+fn e2e_write_tiff_with_extras_roundtrip() -> DngResult<()> {
+    use dng_core::dng_tag_values::{magicBigTIFF, piGainMap, piRGB, sfGainMap};
+    use dng_core::DngURational;
+    use dng_sdk::dng_image_writer::{TiffExtraOptions, TiffResolution, TiffWriteOptions};
+    use dng_sdk::dng_negative::DngMetadata;
+
+    let (w, h) = (8u32, 6u32);
+    let img = make_u16_image(w, h, 3, |r, c, p| (1000 + r * 50 + c * 10 + p) as u16)?;
+    let gm_img = make_u16_image(4, 3, 1, |r, c, _| (500 + r * 20 + c) as u16)?;
+
+    let mut meta = DngMetadata::new();
+    meta.xmp
+        .set("http://ns.adobe.com/xap/1.0/rights/", "Marked", "True");
+    meta.xmp.set(
+        "http://ns.adobe.com/xap/1.0/rights/",
+        "WebStatement",
+        "https://example.com",
+    );
+
+    let mut mem = DngMemoryStream::new().stream();
+    mem.set_big_endian(false);
+    let mut writer = DngImageWriter::new();
+    writer.set_force_big_tiff(true);
+
+    let img_guard = img.read().unwrap();
+    let gm_guard = gm_img.read().unwrap();
+    writer.write_tiff_with_extras(
+        &mut mem,
+        &*img_guard,
+        &TiffWriteOptions {
+            photometric: piRGB,
+            compression: ccDeflate,
+            icc_profile: None,
+            software: Some("RustDNG"),
+            metadata: Some(&meta),
+        },
+        &TiffExtraOptions {
+            resolution: Some(TiffResolution {
+                x_resolution: DngURational::new(300, 1),
+                y_resolution: DngURational::new(300, 1),
+                resolution_unit: 2,
+            }),
+            thumbnail: None,
+            image_resources: Some(b"8BIM\x04\x25\x00\x00\x00\x00\x00\x02\xaa\xbb"),
+            gain_map_image: Some(&*gm_guard),
+            allow_big_tiff: true,
+        },
+    )?;
+    mem.flush()?;
+
+    mem.set_read_position(0)?;
+    let len = mem.length() as u32;
+    let bytes = mem.get(len)?;
+    assert_eq!(&bytes[0..4], &[0x49, 0x49, 43, 0]); // BigTIFF header
+
+    let mut host = DngHost::new();
+    let mut read_stream = DngStream::from_static(&bytes, 0);
+    read_stream.set_big_endian(false);
+    let mut info = DngInfo::new();
+    info.parse(&mut host, &mut read_stream)?;
+    info.post_parse(&mut host)?;
+
+    assert_eq!(info.magic, magicBigTIFF);
+    assert_eq!(info.ifd[0].image_width, w);
+    assert_eq!(info.ifd[0].image_length, h);
+    assert!(
+        bytes.windows(4).any(|w| w == b"8BIM"),
+        "expected Adobe 8BIM data in TIFF"
+    );
+    assert!(
+        info.ifd
+            .iter()
+            .any(|ifd| ifd.new_sub_file_type == sfGainMap && ifd.photometric_interpretation == piGainMap),
+        "expected GainMap SubIFD in TIFF"
+    );
+
+    Ok(())
+}

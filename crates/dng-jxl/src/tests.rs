@@ -22,9 +22,7 @@ fn solid_u8(width: u32, height: u32, channels: u32, fill: [u8; 4]) -> JxlImage {
     let n = (width * height) as usize;
     let mut data = Vec::with_capacity(n * channels as usize);
     for _ in 0..n {
-        for c in 0..channels as usize {
-            data.push(fill[c]);
-        }
+        data.extend_from_slice(&fill[..channels as usize]);
     }
     JxlImage {
         width,
@@ -45,9 +43,7 @@ fn gradient_u8(width: u32, height: u32, channels: u32) -> JxlImage {
                 (((x + y) * 255) / (width + height).max(1)) as u8,
                 255,
             ];
-            for c in 0..channels as usize {
-                data.push(px[c]);
-            }
+            data.extend_from_slice(&px[..channels as usize]);
         }
     }
     JxlImage {
@@ -201,6 +197,36 @@ fn container_with_exif_xmp_icc_roundtrip() {
 }
 
 #[test]
+fn vardct_container_with_exif_xmp_icc_roundtrip() {
+    let img = gradient_u8(32, 32, 3);
+    let exif = b"II\x2a\x00\x08\x00\x00\x00\x00\x00".to_vec();
+    let xmp = b"<x:xmpmeta/>".to_vec();
+    let icc = vec![0x00, 0x00, 0x00, 0x10, b'm', b'n', b't', b'r', 1, 2, 3, 4];
+
+    let opts = JxlEncodeOptions {
+        quality: 80.0,
+        exif: Some(exif.clone()),
+        xmp: Some(xmp.clone()),
+        icc: Some(icc.clone()),
+        ..JxlEncodeOptions::default()
+    };
+    let encoded = encode_jxl(&img, &opts).unwrap();
+    assert!(container::is_container(&encoded), "VarDCT with metadata must emit container");
+
+    let exif_boxed: Vec<u8> = [0u8; 4].into_iter().chain(exif.iter().copied()).collect();
+    let info = jxl_image_info(&encoded).unwrap();
+    assert_eq!((info.width, info.height, info.channels), (32, 32, 3));
+    assert_eq!(info.exif.as_deref(), Some(&exif_boxed[..]));
+    assert_eq!(info.xmp.as_deref(), Some(&xmp[..]));
+    assert_eq!(info.icc.as_deref(), Some(&icc[..]));
+
+    let dec = decode_jxl(&encoded).unwrap();
+    assert_eq!(dec.exif.as_deref(), Some(&exif_boxed[..]));
+    assert_eq!(dec.xmp.as_deref(), Some(&xmp[..]));
+    assert_eq!(dec.icc.as_deref(), Some(&icc[..]));
+}
+
+#[test]
 fn bare_codestream_when_no_metadata() {
     let img = solid_u8(8, 8, 3, [0, 0, 0, 0]);
     let encoded = encode_jxl(&img, &JxlEncodeOptions::default()).unwrap();
@@ -294,10 +320,19 @@ fn lossy_f32_does_not_panic_and_approximates() {
     .unwrap();
     let dec = decode_jxl(&encoded).unwrap();
     assert!(dec.is_float);
-    for (got_b, exp_b) in dec.data.chunks_exact(4).zip(img.data.chunks_exact(4)) {
+    for (got_b, exp_b) in dec
+        .data
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(img.data.as_chunks::<4>().0.iter())
+    {
         let got = f32::from_le_bytes([got_b[0], got_b[1], got_b[2], got_b[3]]);
         let exp = f32::from_le_bytes([exp_b[0], exp_b[1], exp_b[2], exp_b[3]]);
-        assert!((got - exp).abs() < 0.05, "got={got} exp={exp}");
+        // VarDCT quantizes in the XYB domain; a linear-light ramp shows
+        // slightly larger linear-domain error at the bright end than the
+        // old uniform quantizer (sRGB-domain error stays sub-level).
+        assert!((got - exp).abs() < 0.1, "got={got} exp={exp}");
     }
 }
 

@@ -1100,39 +1100,42 @@ impl DngReadImage {
         tile_byte_count: uint32,
         jpeg_data_in_memory: Option<&[uint8]>,
     ) -> DngResult<bool> {
-        if self.jpeg_tables.is_some() || jpeg_data_in_memory.is_none() {
-            let jpeg_data_block = read_jpeg_data_to_block(
-                stream,
-                self.jpeg_tables.as_deref(),
-                stream.position(),
-                tile_byte_count,
-                ifd.patch_first_jpeg_byte,
-            )?;
+        if self.jpeg_tables.is_none() {
+            if let Some(mem) = jpeg_data_in_memory {
+                let mut data = mem.to_vec();
 
-            self.decode_lossy_jpeg(
-                image,
-                tile_area,
-                plane,
-                planes,
-                ifd.photometric_interpretation,
-                &jpeg_data_block,
-            )?;
-        } else {
-            let mut data = jpeg_data_in_memory.unwrap().to_vec();
+                if ifd.patch_first_jpeg_byte && tile_byte_count > 0 && !data.is_empty() {
+                    data[0] = 0xFF;
+                }
 
-            if ifd.patch_first_jpeg_byte && tile_byte_count > 0 && !data.is_empty() {
-                data[0] = 0xFF;
+                self.decode_lossy_jpeg(
+                    image,
+                    tile_area,
+                    plane,
+                    planes,
+                    ifd.photometric_interpretation,
+                    &data,
+                )?;
+                return Ok(true);
             }
-
-            self.decode_lossy_jpeg(
-                image,
-                tile_area,
-                plane,
-                planes,
-                ifd.photometric_interpretation,
-                &data,
-            )?;
         }
+
+        let jpeg_data_block = read_jpeg_data_to_block(
+            stream,
+            self.jpeg_tables.as_deref(),
+            stream.position(),
+            tile_byte_count,
+            ifd.patch_first_jpeg_byte,
+        )?;
+
+        self.decode_lossy_jpeg(
+            image,
+            tile_area,
+            plane,
+            planes,
+            ifd.photometric_interpretation,
+            &jpeg_data_block,
+        )?;
 
         Ok(true)
     }
@@ -1277,6 +1280,14 @@ impl DngReadImage {
                 .collect();
 
             PixelData::F32(floats)
+        } else if decoded.bits > 16 {
+            let samples: Vec<u32> = decoded
+                .data
+                .chunks_exact(4)
+                .map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+                .collect();
+
+            PixelData::U32(samples)
         } else if decoded.bits == 16 {
             let samples: Vec<u16> = decoded
                 .data
@@ -1342,7 +1353,7 @@ impl DngReadImage {
                 }
 
                 if ifd.sample_format[0] == sfUnsignedInteger {
-                    ifd.bits_per_sample[0] >= 8 && ifd.bits_per_sample[0] <= 16
+                    ifd.bits_per_sample[0] >= 8 && ifd.bits_per_sample[0] <= 32
                 } else {
                     ifd.bits_per_sample[0] >= 16 && ifd.bits_per_sample[0] <= 32
                 }
@@ -2462,10 +2473,10 @@ impl DngReadImage {
         // Finish up JPEG digest computation, if needed.
 
         if let Some(lossy_digest) = lossy_digest {
-            if self.jpeg_tables.is_some() {
+            if let Some(ref tables) = self.jpeg_tables {
                 let mut printer = DngMd5Printer::new();
 
-                printer.process(self.jpeg_tables.as_ref().unwrap());
+                printer.process(tables);
 
                 lossy_tile_digests.push(printer.result().clone());
             }
@@ -2569,6 +2580,65 @@ impl DngReadImage {
             )?;
         }
 
+        Ok(())
+    }
+
+    /// Read multiple independent `(ifd, image)` targets in parallel from a shared
+    /// byte buffer (e.g. main raw IFD + depth map + semantic masks), using up to
+    /// `self.threads` worker threads on native targets and falling back to
+    /// serial execution on `wasm32`.
+    pub fn read_multiple(
+        &self,
+        data: &[uint8],
+        targets: &[(&DngIfd, &ImageRef)],
+    ) -> DngResult<()> {
+        let requested_threads = self.threads.max(1) as usize;
+        if cfg!(target_arch = "wasm32") || requested_threads <= 1 || targets.len() <= 1 {
+            for (ifd, image_ref) in targets {
+                let mut reader = DngReadImage::new();
+                reader.threads = self.threads;
+                let mut stream = dng_core::DngStream::from_static(data, 0);
+                stream.set_big_endian(false);
+                let guard = image_ref.read().unwrap();
+                reader.read(ifd, &mut stream, &*guard, None, None)?;
+            }
+            return Ok(());
+        }
+
+        let next_idx = std::sync::atomic::AtomicUsize::new(0);
+        let first_err: std::sync::Mutex<Option<dng_core::DngError>> = std::sync::Mutex::new(None);
+        let worker_count = requested_threads.min(targets.len());
+
+        std::thread::scope(|s| {
+            for _ in 0..worker_count {
+                s.spawn(|| loop {
+                    if first_err.lock().unwrap().is_some() {
+                        break;
+                    }
+                    let idx = next_idx.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                    if idx >= targets.len() {
+                        break;
+                    }
+                    let (ifd, image_ref) = targets[idx];
+                    let mut reader = DngReadImage::new();
+                    reader.threads = 1;
+                    let mut stream = dng_core::DngStream::from_static(data, 0);
+                    stream.set_big_endian(false);
+                    let guard = image_ref.read().unwrap();
+                    if let Err(e) = reader.read(ifd, &mut stream, &*guard, None, None) {
+                        let mut slot = first_err.lock().unwrap();
+                        if slot.is_none() {
+                            *slot = Some(e);
+                        }
+                        break;
+                    }
+                });
+            }
+        });
+
+        if let Some(err) = first_err.into_inner().unwrap() {
+            return Err(err);
+        }
         Ok(())
     }
 }
@@ -4020,5 +4090,83 @@ mod roundtrip_tests {
         decoded_serial.read().unwrap().do_get(&mut buf_s).unwrap();
         decoded_mt.read().unwrap().do_get(&mut buf_m).unwrap();
         assert_eq!(buf_s.as_u16_slice().unwrap(), buf_m.as_u16_slice().unwrap());
+    }
+
+    #[test]
+    fn test_can_read_jxl_24_and_32_bit_integer() {
+        let mut ifd = DngIfd::new();
+        ifd.compression = ccJXL;
+        ifd.samples_per_pixel = 1;
+        ifd.sample_format[0] = sfUnsignedInteger;
+        ifd.bits_per_sample[0] = 24;
+        assert!(DngReadImage::can_read_tile(&ifd));
+        ifd.bits_per_sample[0] = 32;
+        assert!(DngReadImage::can_read_tile(&ifd));
+    }
+
+    #[test]
+    fn test_read_multiple_ifds_parallel_matches_serial() {
+        let bounds = DngRect::from_corners(0, 0, 8, 8);
+        let mut raw_bytes = Vec::new();
+        for i in 0..64u16 {
+            raw_bytes.extend_from_slice(&(100 + i).to_le_bytes());
+        }
+        for i in 0..64u16 {
+            raw_bytes.extend_from_slice(&(2000 + i * 3).to_le_bytes());
+        }
+
+        let mut ifd1 = DngIfd::new();
+        ifd1.image_width = 8;
+        ifd1.image_length = 8;
+        ifd1.samples_per_pixel = 1;
+        ifd1.bits_per_sample[0] = 16;
+        ifd1.sample_format[0] = sfUnsignedInteger;
+        ifd1.compression = ccUncompressed;
+        ifd1.uses_strips = true;
+        ifd1.tile_width = 8;
+        ifd1.tile_length = 8;
+        ifd1.tile_offset[0] = 0;
+        ifd1.tile_byte_count[0] = 128;
+
+        let mut ifd2 = ifd1.clone();
+        ifd2.tile_offset[0] = 128;
+
+        let img1 = DngSimpleImage::new(bounds, 1, ttShort)
+            .unwrap()
+            .into_image_ref()
+            .unwrap();
+        let img2 = DngSimpleImage::new(bounds, 1, ttShort)
+            .unwrap()
+            .into_image_ref()
+            .unwrap();
+
+        let mut reader = DngReadImage::new();
+        reader.threads = 2;
+        reader
+            .read_multiple(&raw_bytes, &[(&ifd1, &img1), (&ifd2, &img2)])
+            .unwrap();
+
+        let mut buf1 = DngPixelBuffer::with_planar_config(
+            bounds,
+            0,
+            1,
+            ttShort,
+            pcInterleaved,
+            DngPixelBuffer::allocate_data(bounds, 1, ttShort).unwrap(),
+        )
+        .unwrap();
+        let mut buf2 = DngPixelBuffer::with_planar_config(
+            bounds,
+            0,
+            1,
+            ttShort,
+            pcInterleaved,
+            DngPixelBuffer::allocate_data(bounds, 1, ttShort).unwrap(),
+        )
+        .unwrap();
+        img1.read().unwrap().do_get(&mut buf1).unwrap();
+        img2.read().unwrap().do_get(&mut buf2).unwrap();
+        assert_eq!(buf1.as_u16_slice().unwrap()[0], 100);
+        assert_eq!(buf2.as_u16_slice().unwrap()[0], 2000);
     }
 }

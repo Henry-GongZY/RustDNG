@@ -128,6 +128,73 @@ pub fn write_colour_encoding(w: &mut BitWriter, spec: ColourSpec) {
     }
 }
 
+/// Write the full ImageMetadata (excluding the signature and SizeHeader)
+/// for a VarDCT (XYB) frame.
+///
+/// Field order mirrors `jxl-image-0.12.0/src/lib.rs` `ImageMetadata::parse`
+/// (`define_bundle!` block, fields in declaration order):
+/// all_default=0, extra_fields=0, bit_depth, modular_16bit_buffers=0,
+/// num_extra (+ ec_info), **xyb_encoded=1**, colour_encoding, extensions=0,
+/// default_m=1.
+///
+/// `xyb_encoded = true` + `default_m = true` means the decoder uses the
+/// default `OpsinInverseMatrix` constants (no `opsin_inverse_matrix` bundle
+/// bits: that bundle is `cond(!default_m && xyb_encoded)`, lib.rs:159) and
+/// the default `intensity_target = 255.0`.
+pub fn write_image_metadata_vardct(
+    w: &mut BitWriter,
+    bit_depth: &BitDepthSpec,
+    alpha: bool,
+    colour: ColourSpec,
+) -> Result<(), JxlError> {
+    // all_default = false.
+    w.write_bits(0, 1);
+    // extra_fields = false.
+    w.write_bits(0, 1);
+    // bit_depth (cond !all_default).
+    write_bit_depth(w, bit_depth)?;
+    // modular_16bit_buffers = false (i32 modular samples).
+    w.write_bits(0, 1);
+    // num_extra: 1 (alpha) or 0.
+    if alpha {
+        w.write_bits(1, 2); // selector 1 -> 1 extra channel
+        if bit_depth.bits_per_sample == 8 && bit_depth.exponent_bits == 0 {
+            w.write_bits(1, 1); // default alpha channel
+        } else {
+            w.write_bits(0, 1);
+            // ty_id: Alpha = 0 -> selector 0.
+            w.write_bits(0, 2);
+            write_bit_depth(
+                w,
+                &BitDepthSpec {
+                    bits_per_sample: bit_depth.bits_per_sample,
+                    exponent_bits: bit_depth.exponent_bits,
+                },
+            )?;
+            // dim_shift: U32(0, 3, 4, 1 + U(3)) -> selector 0.
+            w.write_bits(0, 2);
+            // name: length 0.
+            w.write_bits(0, 2);
+            // alpha_associated = false.
+            w.write_bits(0, 1);
+        }
+    } else {
+        w.write_bits(0, 2);
+    }
+    // xyb_encoded = true: samples are XYB; the declared colour encoding is
+    // the presentation hint (jxl-image lib.rs:153-157).
+    w.write_bits(1, 1);
+    // colour_encoding (cond !all_default).
+    write_colour_encoding(w, colour);
+    // extensions: U64 selector 0 (value 0).
+    w.write_bits(0, 2);
+    // default_m = true (unconditional bool).
+    w.write_bits(1, 1);
+    // opsin_inverse_matrix bundle: cond(!default_m && xyb_encoded) — skipped.
+    // cw_mask: cond(!default_m) — skipped.
+    Ok(())
+}
+
 /// Write the full ImageMetadata (excluding the signature and SizeHeader).
 ///
 /// One frame, no extra fields, no preview/animation, `modular_16bit_buffers`

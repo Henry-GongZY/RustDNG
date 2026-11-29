@@ -11,3 +11,6 @@ dng-xmp = { path = "../dng-xmp" }
 half.workspace = true
 flate2.workspace = true
 crc32fast.workspace = true
+
+[lints]
+workspace = true

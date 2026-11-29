@@ -12,21 +12,16 @@
 //! writer (`dng_image_writer`, `dng_basic_tag_set`, and the WriteDNG
 //! pipeline).
 //!
-//! SCOPE NOTE (batch 2): this port implements the complete WriteDNG core
+//! SCOPE NOTE: this port implements the complete WriteDNG / WriteTIFF core
 //! pipeline — DNG-version selection, main/raw/exif IFD structure, the
 //! `dng_basic_tag_set` strip/tile offset bookkeeping, image encoding via
 //! ccUncompressed / ccDeflate / ccLosslessJPEG (ccJPEG 34892) / ccJXL, EXIF +
-//! XMP + IPTC + opcode-list + big-table emission — with the following C++
-//! features deferred (each keeps a PORT-NOTE and is tracked in
-//! crates/dng-sdk/PORTING_NOTES.md):
+//! XMP + IPTC + opcode-list + big-table emission, `PreviewList`, `GainMap`
+//! SubIFD, and `SemanticMask` SubIFDs (via `write_dng_with_extras`), plus
+//! standalone `write_tiff` (uncompressed, deflate, lossy JPEG, JXL).
 //!
-//! * `WriteTIFF` non-DNG TIFF output (the DNG path covers `WriteDNG`).
-//! * The full `profile_tag_set` / `color_tag_set` surface — the port emits
-//!   the profile name, AsShotNeutral/AsShotWhiteXY and ColorimetricReference
-//!   from Agent A's camera-profile module.
-//! * Masked RGB table profiles / semantic masks / enhanced-image sub-IFDs
-//!   (DNG 1.7 features pending the corresponding profile APIs).
-//! * The gain-map sub-IFD (`MakeGainMapIFD`).
+//! Remaining intentional simplifications:
+//! * Lossy JXL VarDCT encoding falls back to quantized modular JXL (`dng-jxl`).
 //!
 //! The public method names mirror the C++ (`WriteDNG`, `WriteDNGWithMetadata`,
 //! `WriteDNGUncompressed`, `EncodeLosslessJPEG`, ...) in snake_case.
@@ -43,25 +38,26 @@ use dng_core::dng_tag_types::{ttByte, ttFloat, ttLong, ttShort, ttUndefined};
 use dng_core::dng_tag_values::{
     ccDeflate, ccJXL, ccJPEG, ccLossyJPEG, ccUncompressed, cpFloatingPoint, cpHorizontalDifference,
     cpNullPredictor, dngVersion_1_1_0_0, dngVersion_1_4_0_0, dngVersion_1_5_0_0,
-    dngVersion_1_6_0_0, dngVersion_1_7_0_0, pcInterleaved, piCFA, piGainMap, piLinearRaw,
-    piPhotometricMask, sfFloatingPoint, sfGainMap, sfPreviewImage, sfSemanticMask,
-    sfUnsignedInteger,
+    dngVersion_1_6_0_0, dngVersion_1_7_0_0, pcInterleaved, piCFA, piDepth, piGainMap, piLinearRaw,
+    piPhotometricMask, sfDepthMap, sfEnhancedImage, sfFloatingPoint, sfGainMap, sfPreviewImage,
+    sfSemanticMask, sfUnsignedInteger,
 };
 use dng_core::dng_tags::{
     tcActiveArea, tcAnalogBalance, tcAsShotNeutral, tcAsShotWhiteXY, tcBaselineExposure,
-    tcBayerGreenSplit, tcBitsPerSample, tcBlackLevel, tcCalibrationIlluminant1,
-    tcCalibrationIlluminant2, tcCameraCalibration1, tcCameraCalibration2, tcCFALayout,
-    tcCFAPattern, tcCFAPlaneColor, tcCFARepeatPatternDim, tcColorMatrix1, tcColorMatrix2,
-    tcColorimetricReference, tcCompression, tcDefaultCropOrigin, tcDefaultCropSize,
-    tcDNGBackwardVersion, tcDNGVersion, tcExifIFD, tcForwardMatrix1, tcForwardMatrix2,
-    tcImageDescription, tcImageLength, tcImageWidth, tcIPTC_NAA, tcMaskSubArea, tcMaskedAreas,
-    tcNewSubFileType, tcNoiseProfile, tcOpcodeList1, tcOpcodeList2, tcOpcodeList3,
-    tcOrientation, tcPhotometricInterpretation, tcPlanarConfiguration, tcPredictor,
-    tcProfileGainTableMap, tcProfileGainTableMap2, tcProfileName, tcRawDataUniqueID,
-    tcRGBTables, tcSampleFormat, tcSamplesPerPixel, tcSemanticInstanceID, tcSemanticName,
-    tcShadowScale,
-    tcSoftware, tcStripByteCounts, tcStripOffsets, tcSubIFDs, tcTileByteCounts, tcTileLength,
-    tcTileOffsets, tcTileWidth, tcUniqueCameraModel, tcWhiteLevel, tcXMP,
+    tcBaselineSharpness, tcBayerGreenSplit, tcBestQualityScale, tcBitsPerSample, tcBlackLevel,
+    tcCalibrationIlluminant1, tcCalibrationIlluminant2, tcCameraCalibration1, tcCameraCalibration2,
+    tcCFALayout, tcCFAPattern, tcCFAPlaneColor, tcCFARepeatPatternDim, tcColorMatrix1,
+    tcColorMatrix2, tcColorimetricReference, tcCompression, tcDefaultCropOrigin,
+    tcDefaultCropSize, tcDefaultScale, tcDepthFar, tcDepthFormat, tcDepthMeasureType, tcDepthNear,
+    tcDepthUnits, tcDNGBackwardVersion, tcDNGVersion, tcEnhanceParams, tcExifIFD,
+    tcForwardMatrix1, tcForwardMatrix2, tcImageDescription, tcImageLength, tcImageWidth,
+    tcIPTC_NAA, tcMaskSubArea, tcMaskedAreas, tcNewSubFileType, tcNoiseProfile,
+    tcNoiseReductionApplied, tcOpcodeList1, tcOpcodeList2, tcOpcodeList3, tcOrientation,
+    tcPhotometricInterpretation, tcPlanarConfiguration, tcPredictor, tcProfileGainTableMap,
+    tcProfileGainTableMap2, tcProfileName, tcRawDataUniqueID, tcRGBTables, tcSampleFormat,
+    tcSamplesPerPixel, tcSemanticInstanceID, tcSemanticName, tcShadowScale, tcSoftware,
+    tcStripByteCounts, tcStripOffsets, tcSubIFDs, tcTileByteCounts, tcTileLength, tcTileOffsets,
+    tcTileWidth, tcUniqueCameraModel, tcWhiteLevel, tcXMP,
 };
 use dng_core::dng_tiff_directory::{
     TagBigUints, TagOwnedDataPtr, TagSRationalPtr, TagString, TagURationalPtr, TagUint16,
@@ -339,6 +335,9 @@ pub struct DngImageWriter {
     /// The compression chosen for the raw image (recorded during WriteDNG;
     /// the C++ exposes it through dng_basic_tag_set::Compression).
     pub compression: uint32,
+    /// When `true` and `allow_big_tiff` is `true`, always emit a 64-bit
+    /// BigTIFF header and `ttLong8` offsets (mirrors C++ `qForceWriteBigTIFF`).
+    pub force_big_tiff: bool,
 }
 
 impl DngImageWriter {
@@ -346,14 +345,20 @@ impl DngImageWriter {
     pub fn new() -> Self {
         DngImageWriter {
             compression: ccUncompressed,
+            force_big_tiff: false,
         }
+    }
+
+    /// Force BigTIFF emission when `allow_big_tiff` is enabled.
+    pub fn set_force_big_tiff(&mut self, force: bool) {
+        self.force_big_tiff = force;
     }
 
     /// `WriteDNG (host, stream, negative, previewList, maxBackwardVersion,
     /// uncompressed, allowBigTIFF, gainMapImage, gainMapLossyCompressed)`.
     ///
-    /// PORT-NOTE: the preview-list and gain-map parameters are deferred
-    /// (batch-2 scope note); the remaining pipeline matches the C++.
+    /// Convenience wrapper using default metadata and no extra preview/gain-map
+    /// sub-IFDs; see `write_dng_with_extras` for `PreviewList` and `GainMap`.
     pub fn write_dng(
         &mut self,
         host: &mut DngHost,
@@ -494,7 +499,7 @@ impl DngImageWriter {
         preview_list: Option<&crate::dng_preview::DngPreviewList>,
         max_backward_version: uint32,
         uncompressed: bool,
-        _allow_big_tiff: bool,
+        allow_big_tiff: bool,
         gain_map_image: Option<&dyn DngImage>,
     ) -> DngResult<()> {
         // Was the original file lossy compressed with JPEG or some other
@@ -555,18 +560,12 @@ impl DngImageWriter {
 
         // Check DNG 1.7 feature usage.
 
-        let mut has_1_7_features = false;
-
-        if compression == ccJXL {
-            has_1_7_features = true;
-        } else if has_transparency_mask
-            && negative
-                .raw_lossy_compressed_transparency_mask()
-                .map(|mask| mask.compression_code == ccJXL)
-                .unwrap_or(false)
-        {
-            has_1_7_features = true;
-        }
+        let has_1_7_features = compression == ccJXL
+            || (has_transparency_mask
+                && negative
+                    .raw_lossy_compressed_transparency_mask()
+                    .map(|mask| mask.compression_code == ccJXL)
+                    .unwrap_or(false));
 
         // Image sequence info / stats (DNG 1.7 tags).
 
@@ -619,7 +618,15 @@ impl DngImageWriter {
 
         // Check DNG 1.5 feature usage.
 
-        if negative.depth_map().is_some() {
+        let has_depth_map = negative.raw_depth_map().or_else(|| negative.depth_map()).is_some();
+        let has_enhanced_image = negative.stage3_image().is_some_and(|s3| {
+            negative.enhance_params.not_empty()
+                && negative
+                    .raw_image()
+                    .is_none_or(|raw| !std::sync::Arc::ptr_eq(raw, s3))
+        });
+
+        if has_depth_map || has_enhanced_image {
             dng_version = max_uint32(dng_version, dngVersion_1_5_0_0);
         }
 
@@ -706,10 +713,6 @@ impl DngImageWriter {
         // ------------------------------------------------------------------
         // IFD tag sets.  Layout: TIFF header | IFD0 | rawIFD | EXIF | data.
         // ------------------------------------------------------------------
-
-        let header_size: uint64 = 8;
-
-        let ifd0_offset = header_size;
 
         let mut main_ifd = dng_core::dng_tiff_directory::DngTiffDirectory::new();
         let mut raw_ifd = dng_core::dng_tiff_directory::DngTiffDirectory::new();
@@ -1284,13 +1287,99 @@ impl DngImageWriter {
         // dng_image_writer.cpp).
 
         // --------------------------------------------------------------
-        // Extra SubIFDs: Semantic masks, GainMap, and PreviewList.
+        // Extra SubIFDs: Semantic masks, DepthMap, EnhancedImage, GainMap, PreviewList.
         // --------------------------------------------------------------
 
         struct ExtraSubIfd {
             uses_tiles: bool,
             dir: dng_core::dng_tiff_directory::DngTiffDirectory,
             tiles: Vec<Vec<uint8>>,
+        }
+
+        fn build_basic_sub_ifd_dir(
+            info: &dng_core::dng_ifd::DngIfd,
+        ) -> dng_core::dng_tiff_directory::DngTiffDirectory {
+            let mut dir = dng_core::dng_tiff_directory::DngTiffDirectory::new();
+            dir.add(Box::new(TagUint32::new(
+                tcNewSubFileType as uint16,
+                info.new_sub_file_type,
+            )));
+            dir.add(Box::new(TagUint32::new(
+                tcImageWidth as uint16,
+                info.image_width,
+            )));
+            dir.add(Box::new(TagUint32::new(
+                tcImageLength as uint16,
+                info.image_length,
+            )));
+            let bits: Vec<uint16> = (0..info.samples_per_pixel)
+                .map(|_| info.bits_per_sample[0] as uint16)
+                .collect();
+            dir.add(Box::new(u16s_tag(tcBitsPerSample, bits)));
+            dir.add(Box::new(TagUint16::new(
+                tcCompression as uint16,
+                info.compression as uint16,
+            )));
+            dir.add(Box::new(TagUint16::new(
+                tcPhotometricInterpretation as uint16,
+                info.photometric_interpretation as uint16,
+            )));
+            dir.add(Box::new(TagUint16::new(
+                tcSamplesPerPixel as uint16,
+                info.samples_per_pixel as uint16,
+            )));
+            dir.add(Box::new(TagUint16::new(
+                tcPlanarConfiguration as uint16,
+                pcInterleaved as uint16,
+            )));
+            let formats: Vec<uint16> = (0..info.samples_per_pixel)
+                .map(|_| info.sample_format[0] as uint16)
+                .collect();
+            dir.add(Box::new(u16s_tag(tcSampleFormat, formats)));
+            dir.add(Box::new(TagUint16::new(
+                tcPredictor as uint16,
+                info.predictor as uint16,
+            )));
+            if info.uses_tiles {
+                dir.add(Box::new(TagUint32::new(
+                    tcTileWidth as uint16,
+                    info.tile_width,
+                )));
+                dir.add(Box::new(TagUint32::new(
+                    tcTileLength as uint16,
+                    info.tile_length,
+                )));
+                dir.add(Box::new(u64s_tag(tcTileOffsets, vec![0])));
+                dir.add(Box::new(u64s_tag(tcTileByteCounts, vec![0])));
+            } else {
+                dir.add(Box::new(u64s_tag(tcStripOffsets, vec![0])));
+                dir.add(Box::new(u64s_tag(tcStripByteCounts, vec![0])));
+            }
+            dir
+        }
+
+        fn populate_sub_ifd_pixel_info(
+            info: &mut dng_core::dng_ifd::DngIfd,
+            img: &dyn DngImage,
+            sub_file_type: uint32,
+            photometric: uint32,
+        ) {
+            info.new_sub_file_type = sub_file_type;
+            info.image_width = img.width();
+            info.image_length = img.height();
+            info.samples_per_pixel = img.planes();
+            info.bits_per_sample[0] = match img.pixel_type() {
+                x if x == ttByte => 8,
+                x if x == ttFloat => 32,
+                x if x == dng_core::dng_tag_types::ttLong => 32,
+                _ => 16,
+            };
+            info.sample_format[0] = if img.pixel_type() == ttFloat {
+                sfFloatingPoint
+            } else {
+                sfUnsignedInteger
+            };
+            info.photometric_interpretation = photometric;
         }
 
         let mut extra_sub_ifds: Vec<ExtraSubIfd> = Vec::new();
@@ -1303,22 +1392,12 @@ impl DngImageWriter {
             let mask_img = mask_img_ref.read().unwrap();
 
             let mut sem_info = dng_core::dng_ifd::DngIfd::new();
-            sem_info.new_sub_file_type = sfSemanticMask;
-            sem_info.image_width = mask_img.width();
-            sem_info.image_length = mask_img.height();
-            sem_info.samples_per_pixel = mask_img.planes();
-            sem_info.bits_per_sample[0] = match mask_img.pixel_type() {
-                x if x == ttByte => 8,
-                x if x == ttFloat => 32,
-                x if x == dng_core::dng_tag_types::ttLong => 32,
-                _ => 16,
-            };
-            sem_info.sample_format[0] = if mask_img.pixel_type() == ttFloat {
-                sfFloatingPoint
-            } else {
-                sfUnsignedInteger
-            };
-            sem_info.photometric_interpretation = piPhotometricMask;
+            populate_sub_ifd_pixel_info(
+                &mut sem_info,
+                &*mask_img,
+                sfSemanticMask,
+                piPhotometricMask,
+            );
 
             let mask_wants_jxl = !uncompressed
                 && (sem_mask
@@ -1341,48 +1420,7 @@ impl DngImageWriter {
                 )?;
             }
 
-            let mut sem_dir = dng_core::dng_tiff_directory::DngTiffDirectory::new();
-
-            sem_dir.add(Box::new(TagUint32::new(
-                tcNewSubFileType as uint16,
-                sfSemanticMask,
-            )));
-            sem_dir.add(Box::new(TagUint32::new(
-                tcImageWidth as uint16,
-                sem_info.image_width,
-            )));
-            sem_dir.add(Box::new(TagUint32::new(
-                tcImageLength as uint16,
-                sem_info.image_length,
-            )));
-            let sem_bits: Vec<uint16> = (0..sem_info.samples_per_pixel)
-                .map(|_| sem_info.bits_per_sample[0] as uint16)
-                .collect();
-            sem_dir.add(Box::new(u16s_tag(tcBitsPerSample, sem_bits)));
-            sem_dir.add(Box::new(TagUint16::new(
-                tcCompression as uint16,
-                sem_info.compression as uint16,
-            )));
-            sem_dir.add(Box::new(TagUint16::new(
-                tcPhotometricInterpretation as uint16,
-                sem_info.photometric_interpretation as uint16,
-            )));
-            sem_dir.add(Box::new(TagUint16::new(
-                tcSamplesPerPixel as uint16,
-                sem_info.samples_per_pixel as uint16,
-            )));
-            sem_dir.add(Box::new(TagUint16::new(
-                tcPlanarConfiguration as uint16,
-                pcInterleaved as uint16,
-            )));
-            let sem_formats: Vec<uint16> = (0..sem_info.samples_per_pixel)
-                .map(|_| sem_info.sample_format[0] as uint16)
-                .collect();
-            sem_dir.add(Box::new(u16s_tag(tcSampleFormat, sem_formats)));
-            sem_dir.add(Box::new(TagUint16::new(
-                tcPredictor as uint16,
-                sem_info.predictor as uint16,
-            )));
+            let mut sem_dir = build_basic_sub_ifd_dir(&sem_info);
 
             if sem_mask.name.not_empty() {
                 sem_dir.add(Box::new(string_tag(tcSemanticName, sem_mask.name.clone())));
@@ -1403,22 +1441,6 @@ impl DngImageWriter {
                 if !xmp_bytes.is_empty() {
                     sem_dir.add(Box::new(owned_tag(tcXMP, ttByte, xmp_bytes.to_vec())));
                 }
-            }
-
-            if sem_info.uses_tiles {
-                sem_dir.add(Box::new(TagUint32::new(
-                    tcTileWidth as uint16,
-                    sem_info.tile_width,
-                )));
-                sem_dir.add(Box::new(TagUint32::new(
-                    tcTileLength as uint16,
-                    sem_info.tile_length,
-                )));
-                sem_dir.add(Box::new(u64s_tag(tcTileOffsets, vec![0])));
-                sem_dir.add(Box::new(u64s_tag(tcTileByteCounts, vec![0])));
-            } else {
-                sem_dir.add(Box::new(u64s_tag(tcStripOffsets, vec![0])));
-                sem_dir.add(Box::new(u64s_tag(tcStripByteCounts, vec![0])));
             }
 
             let pre_compressed_jxl = if sem_info.compression == ccJXL {
@@ -1449,6 +1471,222 @@ impl DngImageWriter {
                 dir: sem_dir,
                 tiles: vec![sem_encoded],
             });
+        }
+
+        // DepthMap SubIFD (dng_image_writer.cpp:8974).
+        if let Some(depth_ref) = negative.raw_depth_map().or_else(|| negative.depth_map()) {
+            let depth_img = depth_ref.read().unwrap();
+            let mut depth_info = dng_core::dng_ifd::DngIfd::new();
+            populate_sub_ifd_pixel_info(&mut depth_info, &*depth_img, sfDepthMap, piDepth);
+            depth_info.samples_per_pixel = 1;
+
+            let depth_wants_jxl = !uncompressed
+                && (negative
+                    .raw_lossy_compressed_depth_map()
+                    .map(|lc| lc.compression_code == ccJXL)
+                    .unwrap_or(false)
+                    || raw_lossy_compressed_code == Some(ccJXL));
+
+            if depth_wants_jxl {
+                depth_info.compression = ccJXL;
+                depth_info.predictor = cpNullPredictor;
+                depth_info.set_single_strip();
+            } else {
+                Self::set_encode_settings_for_ifd(
+                    &*depth_img,
+                    uncompressed,
+                    max_backward_version,
+                    &mut depth_info,
+                )?;
+            }
+
+            let depth_dir = build_basic_sub_ifd_dir(&depth_info);
+
+            // Depth metadata tags on main_ifd (dng_image_writer.cpp:9008-9012).
+            main_ifd.add(Box::new(TagUint16::new(
+                tcDepthFormat as uint16,
+                negative.depth_format() as uint16,
+            )));
+            main_ifd.add(Box::new(urationals_tag(
+                tcDepthNear,
+                vec![(negative.depth_near().n, negative.depth_near().d)],
+            )));
+            main_ifd.add(Box::new(urationals_tag(
+                tcDepthFar,
+                vec![(negative.depth_far().n, negative.depth_far().d)],
+            )));
+            main_ifd.add(Box::new(TagUint16::new(
+                tcDepthUnits as uint16,
+                negative.depth_units() as uint16,
+            )));
+            main_ifd.add(Box::new(TagUint16::new(
+                tcDepthMeasureType as uint16,
+                negative.depth_measure_type() as uint16,
+            )));
+
+            let pre_compressed_jxl = if depth_info.compression == ccJXL {
+                negative
+                    .raw_lossy_compressed_depth_map()
+                    .filter(|lc| lc.compression_code == ccJXL && lc.tiles.data.len() == 1)
+                    .and_then(|lc| lc.tiles.data[0].as_ref())
+                    .map(|b| b.buffer().to_vec())
+            } else {
+                None
+            };
+
+            let depth_encoded = if let Some(bytes) = pre_compressed_jxl {
+                bytes
+            } else {
+                let sink = dng_core::dng_memory_stream::DngMemoryStream::new();
+                let mut encode_stream = sink.stream();
+                self.encode_raw_image(&*depth_img, &depth_info, &mut encode_stream)?;
+                encode_stream.flush()?;
+                encode_stream.set_read_position(0)?;
+                let len = encode_stream.length() as uint32;
+                encode_stream.get(len)?
+            };
+
+            extra_sub_ifds.push(ExtraSubIfd {
+                uses_tiles: depth_info.uses_tiles,
+                dir: depth_dir,
+                tiles: vec![depth_encoded],
+            });
+        }
+
+        // EnhancedImage SubIFD (dng_image_writer.cpp:9071).
+        if has_enhanced_image {
+            if let Some(stage3_ref) = negative.stage3_image() {
+                let enhanced_img = stage3_ref.read().unwrap();
+                let mut enhanced_info = dng_core::dng_ifd::DngIfd::new();
+                populate_sub_ifd_pixel_info(
+                    &mut enhanced_info,
+                    &*enhanced_img,
+                    sfEnhancedImage,
+                    piLinearRaw,
+                );
+
+                let enhanced_wants_jxl = !uncompressed
+                    && (negative
+                        .enhanced_lossy_compressed_image
+                        .as_ref()
+                        .map(|lc| lc.compression_code == ccJXL)
+                        .unwrap_or(false)
+                        || raw_lossy_compressed_code == Some(ccJXL));
+
+                if enhanced_wants_jxl {
+                    enhanced_info.compression = ccJXL;
+                    enhanced_info.predictor = cpNullPredictor;
+                    enhanced_info.set_single_strip();
+                } else {
+                    Self::set_encode_settings_for_ifd(
+                        &*enhanced_img,
+                        uncompressed,
+                        max_backward_version,
+                        &mut enhanced_info,
+                    )?;
+                }
+
+                let mut enhanced_dir = build_basic_sub_ifd_dir(&enhanced_info);
+                enhanced_dir.add(Box::new(string_tag(
+                    tcEnhanceParams,
+                    negative.enhance_params.clone(),
+                )));
+
+                if negative.raw_baseline_sharpness != *negative.baseline_sharpness_r() {
+                    let s = negative.baseline_sharpness_r();
+                    enhanced_dir.add(Box::new(urationals_tag(
+                        tcBaselineSharpness,
+                        vec![(s.n, s.d)],
+                    )));
+                }
+                if negative.raw_noise_reduction_applied != *negative.noise_reduction_applied() {
+                    let nr = negative.noise_reduction_applied();
+                    enhanced_dir.add(Box::new(urationals_tag(
+                        tcNoiseReductionApplied,
+                        vec![(nr.n, nr.d)],
+                    )));
+                }
+                if negative.raw_noise_profile != *negative.noise_profile() {
+                    let np = negative.noise_profile();
+                    if np.num_functions() > 0 {
+                        let mut bytes = Vec::with_capacity(np.num_functions() as usize * 8);
+                        for plane in 0..np.num_functions() {
+                            let f = np.noise_function(plane);
+                            bytes.extend_from_slice(&(f.scale() as real32).to_le_bytes());
+                            bytes.extend_from_slice(&(f.offset() as real32).to_le_bytes());
+                        }
+                        enhanced_dir.add(Box::new(owned_tag(tcNoiseProfile, ttUndefined, bytes)));
+                    }
+                }
+                if negative.stage3_black_level != 0 {
+                    let bl = vec![negative.stage3_black_level; enhanced_info.samples_per_pixel as usize];
+                    enhanced_dir.add(Box::new(u16s_tag(tcBlackLevel, bl)));
+                }
+                if negative.raw_default_scale_h != *negative.default_scale_h()
+                    || negative.raw_default_scale_v != *negative.default_scale_v()
+                {
+                    let h = negative.default_scale_h();
+                    let v = negative.default_scale_v();
+                    enhanced_dir.add(Box::new(urationals_tag(
+                        tcDefaultScale,
+                        vec![(h.n, h.d), (v.n, v.d)],
+                    )));
+                }
+                if negative.raw_best_quality_scale != *negative.best_quality_scale() {
+                    let bqs = negative.best_quality_scale();
+                    enhanced_dir.add(Box::new(urationals_tag(
+                        tcBestQualityScale,
+                        vec![(bqs.n, bqs.d)],
+                    )));
+                }
+                if negative.raw_default_crop_size_h != *negative.default_crop_size_h()
+                    || negative.raw_default_crop_size_v != *negative.default_crop_size_v()
+                    || negative.raw_default_crop_origin_h != *negative.default_crop_origin_h()
+                    || negative.raw_default_crop_origin_v != *negative.default_crop_origin_v()
+                {
+                    let sh = negative.default_crop_size_h();
+                    let sv = negative.default_crop_size_v();
+                    enhanced_dir.add(Box::new(urationals_tag(
+                        tcDefaultCropSize,
+                        vec![(sh.n, sh.d), (sv.n, sv.d)],
+                    )));
+                    let oh = negative.default_crop_origin_h();
+                    let ov = negative.default_crop_origin_v();
+                    enhanced_dir.add(Box::new(urationals_tag(
+                        tcDefaultCropOrigin,
+                        vec![(oh.n, oh.d), (ov.n, ov.d)],
+                    )));
+                }
+
+                let pre_compressed_jxl = if enhanced_info.compression == ccJXL {
+                    negative
+                        .enhanced_lossy_compressed_image
+                        .as_ref()
+                        .filter(|lc| lc.compression_code == ccJXL && lc.tiles.data.len() == 1)
+                        .and_then(|lc| lc.tiles.data[0].as_ref())
+                        .map(|b| b.buffer().to_vec())
+                } else {
+                    None
+                };
+
+                let enhanced_encoded = if let Some(bytes) = pre_compressed_jxl {
+                    bytes
+                } else {
+                    let sink = dng_core::dng_memory_stream::DngMemoryStream::new();
+                    let mut encode_stream = sink.stream();
+                    self.encode_raw_image(&*enhanced_img, &enhanced_info, &mut encode_stream)?;
+                    encode_stream.flush()?;
+                    encode_stream.set_read_position(0)?;
+                    let len = encode_stream.length() as uint32;
+                    encode_stream.get(len)?
+                };
+
+                extra_sub_ifds.push(ExtraSubIfd {
+                    uses_tiles: enhanced_info.uses_tiles,
+                    dir: enhanced_dir,
+                    tiles: vec![enhanced_encoded],
+                });
+            }
         }
 
         // GainMap SubIFD (MakeGainMapIFD, dng_image_writer.cpp:6733).
@@ -1675,28 +1913,6 @@ impl DngImageWriter {
             raw_ifd.add(Box::new(u64s_tag(tcStripByteCounts, vec![0])));
         }
 
-        // Recompute the layout after the last tags were added.
-
-        let ifd0_size = main_ifd.size()? as uint64;
-        let raw_ifd_size = raw_ifd.size()? as uint64;
-        let exif_ifd_size = exif_ifd.size()? as uint64;
-
-        let raw_ifd_offset = ifd0_offset + ifd0_size;
-        let mut cursor_ifd = raw_ifd_offset + raw_ifd_size;
-        let mut sub_ifd_offsets = Vec::with_capacity(sub_ifd_count);
-        sub_ifd_offsets.push(raw_ifd_offset);
-
-        for extra in &extra_sub_ifds {
-            sub_ifd_offsets.push(cursor_ifd);
-            cursor_ifd += extra.dir.size()? as uint64;
-        }
-
-        let exif_ifd_offset = cursor_ifd;
-        let mut data_offset = exif_ifd_offset + if has_exif { exif_ifd_size } else { 0 };
-        if data_offset % 2 != 0 {
-            data_offset += 1;
-        }
-
         // Pre-encode the raw image data so all tag values are final before
         // emission (single-pass output).
 
@@ -1718,56 +1934,83 @@ impl DngImageWriter {
 
         let encode_count = encoded.len() as uint64;
 
-        // Set the final offset/byte-count values on the placeholder tags
-        // BEFORE emission.
+        // Compute IFD & payload layout; upgrade to BigTIFF if > 4 GiB or forced.
 
-        main_ifd.set_tag_u64_values(tcSubIFDs as uint16, &sub_ifd_offsets);
+        let mut is_big_tiff = false;
+        let mut ifd0_offset: uint64;
+        let mut data_offset: uint64;
+        let mut extra_data_offsets: Vec<Vec<uint64>>;
 
-        if has_exif {
-            main_ifd.set_tag_u64_values(tcExifIFD as uint16, &[exif_ifd_offset]);
-        }
+        loop {
+            if is_big_tiff {
+                main_ifd.set_big_tiff(true);
+                raw_ifd.set_big_tiff(true);
+                exif_ifd.set_big_tiff(true);
+                for extra in &mut extra_sub_ifds {
+                    extra.dir.set_big_tiff(true);
+                }
+            }
 
-        raw_ifd.set_tag_u64_values(
-            if raw_ifd_info.uses_tiles {
-                tcTileOffsets as uint16
-            } else {
-                tcStripOffsets as uint16
-            },
-            &[data_offset],
-        );
+            ifd0_offset = if is_big_tiff { 16 } else { 8 };
+            let ifd0_size = main_ifd.size()? as uint64;
+            let raw_ifd_size = raw_ifd.size()? as uint64;
+            let exif_ifd_size = exif_ifd.size()? as uint64;
 
-        raw_ifd.set_tag_u64_values(
-            if raw_ifd_info.uses_tiles {
-                tcTileByteCounts as uint16
-            } else {
-                tcStripByteCounts as uint16
-            },
-            &[encode_count],
-        );
+            let raw_ifd_offset = ifd0_offset + ifd0_size;
+            let mut cursor_ifd = raw_ifd_offset + raw_ifd_size;
+            let mut sub_ifd_offsets = Vec::with_capacity(sub_ifd_count);
+            sub_ifd_offsets.push(raw_ifd_offset);
 
-        // Big-table payload offsets + extra SubIFD data offsets: they land
-        // immediately after the raw image, even-aligned.
+            for extra in &extra_sub_ifds {
+                sub_ifd_offsets.push(cursor_ifd);
+                cursor_ifd += extra.dir.size()? as uint64;
+            }
 
-        let mut extra_data_offsets: Vec<Vec<uint64>> = Vec::with_capacity(extra_sub_ifds.len());
+            let exif_ifd_offset = cursor_ifd;
+            data_offset = exif_ifd_offset + if has_exif { exif_ifd_size } else { 0 };
+            if data_offset % 2 != 0 {
+                data_offset += 1;
+            }
 
-        {
+            main_ifd.set_tag_u64_values(tcSubIFDs as uint16, &sub_ifd_offsets);
+
+            if has_exif {
+                main_ifd.set_tag_u64_values(tcExifIFD as uint16, &[exif_ifd_offset]);
+            }
+
+            raw_ifd.set_tag_u64_values(
+                if raw_ifd_info.uses_tiles {
+                    tcTileOffsets as uint16
+                } else {
+                    tcStripOffsets as uint16
+                },
+                &[data_offset],
+            );
+
+            raw_ifd.set_tag_u64_values(
+                if raw_ifd_info.uses_tiles {
+                    tcTileByteCounts as uint16
+                } else {
+                    tcStripByteCounts as uint16
+                },
+                &[encode_count],
+            );
+
+            extra_data_offsets = Vec::with_capacity(extra_sub_ifds.len());
             let mut cursor = data_offset + encode_count;
-
-            let mut offsets: Vec<uint64> = Vec::new();
+            let mut bt_offsets: Vec<uint64> = Vec::new();
 
             for (_fingerprint, payload) in &big_table_payloads {
                 if cursor % 2 != 0 {
                     cursor += 1;
                 }
-
-                offsets.push(cursor);
-
+                bt_offsets.push(cursor);
                 cursor += payload.len() as uint64;
             }
 
             main_ifd.set_tag_u64_values(
                 dng_core::dng_tags::tcBigTableOffsets as uint16,
-                &offsets,
+                &bt_offsets,
             );
 
             for extra in &mut extra_sub_ifds {
@@ -1801,17 +2044,34 @@ impl DngImageWriter {
                 );
                 extra_data_offsets.push(t_offsets);
             }
+
+            let needs_big_tiff = cursor > 0xFFFF_FFFF;
+            if needs_big_tiff && !allow_big_tiff {
+                return Err(dng_core::dng_exceptions::image_too_big_tiff());
+            }
+            if !is_big_tiff && allow_big_tiff && (needs_big_tiff || self.force_big_tiff) {
+                is_big_tiff = true;
+                continue;
+            }
+            break;
         }
 
         // Emit header + IFDs.
 
         stream.set_write_position(0)?;
 
-        // TIFF header (little-endian).
+        // TIFF / BigTIFF header (little-endian).
 
         stream.put_uint16(0x4949)?; // "II"
-        stream.put_uint16(42)?; // magicTIFF
-        stream.put_uint32(ifd0_offset as uint32)?;
+        if is_big_tiff {
+            stream.put_uint16(43)?; // magicBigTIFF
+            stream.put_uint16(8)?; // byte size of offsets
+            stream.put_uint16(0)?;
+            stream.put_uint64(ifd0_offset)?;
+        } else {
+            stream.put_uint16(42)?; // magicTIFF
+            stream.put_uint32(ifd0_offset as uint32)?;
+        }
 
         main_ifd.put(
             stream,
@@ -2631,6 +2891,103 @@ pub struct TiffWriteOptions<'a> {
     pub software: Option<&'a str>,
     /// Metadata (EXIF tag set + XMP + IPTC).
     pub metadata: Option<&'a crate::dng_negative::DngMetadata>,
+}
+
+/// Resolution block for `WriteTIFF` (`tcXResolution`, `tcYResolution`, `tcResolutionUnit`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TiffResolution {
+    pub x_resolution: dng_core::DngURational,
+    pub y_resolution: dng_core::DngURational,
+    pub resolution_unit: uint16,
+}
+
+/// Extended options for `DngImageWriter::write_tiff_with_extras`.
+#[derive(Default)]
+pub struct TiffExtraOptions<'a> {
+    /// Optional resolution block (`tcXResolution`, `tcYResolution`, `tcResolutionUnit`).
+    pub resolution: Option<TiffResolution>,
+    /// Optional JPEG thumbnail embedded inside Adobe 8BIM data (`tcAdobeData`).
+    pub thumbnail: Option<&'a crate::dng_preview::DngPreview>,
+    /// Optional raw Adobe `8BIM` image resources bytes appended to `tcAdobeData`.
+    pub image_resources: Option<&'a [uint8]>,
+    /// Optional GainMap image written as an `sfGainMap` / `piGainMap` SubIFD (`tcSubIFDs`).
+    pub gain_map_image: Option<&'a dyn DngImage>,
+    /// Allow 64-bit BigTIFF output when the file exceeds 4 GiB or `force_big_tiff` is set.
+    pub allow_big_tiff: bool,
+}
+
+/// Port of `SpoolAdobeData` / `BuildAdobeData` (dng_image_writer.cpp:84).
+fn build_adobe_data(
+    metadata: Option<&crate::dng_negative::DngMetadata>,
+    thumbnail: Option<&crate::dng_preview::DngPreview>,
+    image_resources: Option<&[uint8]>,
+) -> DngResult<Vec<uint8>> {
+    let sink = dng_core::dng_memory_stream::DngMemoryStream::new();
+    let mut stream = sink.stream();
+    stream.set_big_endian(true);
+
+    if let Some(meta) = metadata {
+        const NS_XAP_RIGHTS: &str = "http://ns.adobe.com/xap/1.0/rights/";
+
+        let mut marked = false;
+        if meta.xmp.get_boolean(NS_XAP_RIGHTS, "Marked", &mut marked) {
+            stream.put(b"8BIM")?;
+            stream.put_uint16(1034)?;
+            stream.put_uint16(0)?;
+            stream.put_uint32(1)?;
+            stream.put_uint8(u8::from(marked))?;
+            stream.put_uint8(0)?;
+        }
+
+        let mut web_statement = DngString::new();
+        if meta
+            .xmp
+            .get_string(NS_XAP_RIGHTS, "WebStatement", &mut web_statement)
+        {
+            let bytes = web_statement.get();
+            if !bytes.is_empty() {
+                stream.put(b"8BIM")?;
+                stream.put_uint16(1035)?;
+                stream.put_uint16(0)?;
+                stream.put_uint32(bytes.len() as uint32)?;
+                stream.put(bytes)?;
+                if bytes.len() % 2 != 0 {
+                    stream.put_uint8(0)?;
+                }
+            }
+        }
+    }
+
+    if let Some(thumb) = thumbnail {
+        thumb.spool_adobe_thumbnail(&mut stream)?;
+    }
+
+    if let Some(meta) = metadata {
+        if meta.iptc_length() > 0 {
+            let digest = meta.iptc_digest(true);
+            if digest.is_valid() {
+                stream.put(b"8BIM")?;
+                stream.put_uint16(1061)?;
+                stream.put_uint16(0)?;
+                stream.put_uint32(16)?;
+                stream.put(&digest.data)?;
+            }
+        }
+    }
+
+    if let Some(res) = image_resources {
+        if !res.is_empty() {
+            stream.put(res)?;
+            if res.len() % 2 != 0 {
+                stream.put_uint8(0)?;
+            }
+        }
+    }
+
+    stream.flush()?;
+    stream.set_read_position(0)?;
+    let len = stream.length() as uint32;
+    stream.get(len)
 }
 
 impl DngImageWriter {
@@ -3724,16 +4081,18 @@ pub fn build_exif_tag_set(
     // directory (offsets patched by the caller after layout).
 
     if !exif_ifd.is_empty() {
-        directory.add(Box::new(dng_core::dng_tiff_directory::TagUint32::new(
+        directory.add(Box::new(dng_core::dng_tiff_directory::TagBigUints::new(
             tags::tcExifIFD as uint16,
-            0,
+            false,
+            vec![0],
         )));
     }
 
     if !gps_ifd.is_empty() {
-        directory.add(Box::new(dng_core::dng_tiff_directory::TagUint32::new(
+        directory.add(Box::new(dng_core::dng_tiff_directory::TagBigUints::new(
             tags::tcGPSInfo as uint16,
-            0,
+            false,
+            vec![0],
         )));
     }
 
@@ -3742,15 +4101,28 @@ pub fn build_exif_tag_set(
 
 impl DngImageWriter {
     /// Full `WriteTIFF` port (dng_image_writer.cpp:6653/6816) — supports
-    /// uncompressed + deflate with predictors, the EXIF tag set, XMP/IPTC
-    /// blocks and ICC profiles.  PORT-NOTEs: JPEG/JXL compression, gain-map
-    /// sub-IFDs, thumbnails, resolution blocks, Adobe data and the
-    /// BigTIFF fallback are not ported (documented in PORTING_NOTES).
+    /// uncompressed, deflate with predictors, lossy JPEG, and JXL, plus the
+    /// EXIF tag set, XMP/IPTC blocks and ICC profiles. See
+    /// `write_tiff_with_extras` for resolution, Adobe 8BIM/thumbnail, GainMap
+    /// sub-IFD, and BigTIFF options.
     pub fn write_tiff(
         &mut self,
         stream: &mut DngStream,
         image: &dyn DngImage,
         options: &TiffWriteOptions<'_>,
+    ) -> DngResult<()> {
+        self.write_tiff_with_extras(stream, image, options, &TiffExtraOptions::default())
+    }
+
+    /// Full `WriteTIFF` port with optional resolution block, Adobe 8BIM
+    /// thumbnail/resources (`tcAdobeData`), GainMap SubIFD (`tcSubIFDs`), and
+    /// BigTIFF fallback (`allow_big_tiff`).
+    pub fn write_tiff_with_extras(
+        &mut self,
+        stream: &mut DngStream,
+        image: &dyn DngImage,
+        options: &TiffWriteOptions<'_>,
+        extras: &TiffExtraOptions<'_>,
     ) -> DngResult<()> {
         let mut main_ifd = dng_core::dng_tiff_directory::DngTiffDirectory::new();
 
@@ -3935,42 +4307,212 @@ impl DngImageWriter {
             }
         }
 
-        // Layout: header(8) | IFD0 (+value area) | EXIF IFD | GPS IFD | data.
+        // Resolution block (tcXResolution, tcYResolution, tcResolutionUnit).
+        if let Some(res) = extras.resolution {
+            main_ifd.add(Box::new(urationals_tag(
+                dng_core::dng_tags::tcXResolution,
+                vec![(res.x_resolution.n, res.x_resolution.d)],
+            )));
+            main_ifd.add(Box::new(urationals_tag(
+                dng_core::dng_tags::tcYResolution,
+                vec![(res.y_resolution.n, res.y_resolution.d)],
+            )));
+            main_ifd.add(Box::new(TagUint16::new(
+                dng_core::dng_tags::tcResolutionUnit as uint16,
+                res.resolution_unit,
+            )));
+        }
 
-        let ifd0_offset: uint64 = 8;
+        // Adobe 8BIM data (tcAdobeData: Marked, WebStatement, thumbnail, IPTC digest, image resources).
+        let adobe_data = build_adobe_data(options.metadata, extras.thumbnail, extras.image_resources)?;
+        if !adobe_data.is_empty() {
+            main_ifd.add(Box::new(owned_tag(
+                dng_core::dng_tags::tcAdobeData,
+                ttByte,
+                adobe_data,
+            )));
+        }
 
-        let ifd0_size = main_ifd.size()? as uint64;
-
-        let (exif_offset, gps_offset, data_offset) = match &exif_output {
-            Some(output) => {
-                let exif_size = output.exif_ifd.size()? as uint64;
-                let gps_size = output.gps_ifd.size()? as uint64;
-
-                let exif_offset = ifd0_offset + ifd0_size;
-                let gps_offset = exif_offset + exif_size;
-
-                (exif_offset, gps_offset, gps_offset + gps_size)
+        // Optional GainMap SubIFD.
+        let mut gain_map_dir_and_data: Option<(
+            dng_core::dng_tiff_directory::DngTiffDirectory,
+            Vec<uint8>,
+        )> = None;
+        if let Some(gm_img) = extras.gain_map_image {
+            let gm_planes = gm_img.planes();
+            if gm_planes != 1 && gm_planes != 3 {
+                return Err(program_error());
             }
-            None => (0, 0, ifd0_offset + ifd0_size),
-        };
+            let mut gm_info = dng_core::dng_ifd::DngIfd::new();
+            gm_info.new_sub_file_type = sfGainMap;
+            gm_info.image_width = gm_img.width();
+            gm_info.image_length = gm_img.height();
+            gm_info.samples_per_pixel = gm_planes;
+            gm_info.bits_per_sample[0] = match gm_img.pixel_type() {
+                t if t == ttByte => 8,
+                t if t == ttFloat => 32,
+                _ => 16,
+            };
+            gm_info.sample_format[0] = if gm_img.pixel_type() == ttFloat {
+                sfFloatingPoint
+            } else {
+                sfUnsignedInteger
+            };
+            gm_info.photometric_interpretation = piGainMap;
+            gm_info.set_single_strip();
+            if gm_img.pixel_type() == ttFloat {
+                gm_info.compression = ccDeflate;
+                gm_info.predictor = cpFloatingPoint;
+            } else if compression == ccLossyJPEG || compression == ccJXL {
+                gm_info.compression = compression;
+                gm_info.predictor = cpNullPredictor;
+            } else {
+                gm_info.compression = ccUncompressed;
+                gm_info.predictor = cpNullPredictor;
+            }
 
-        main_ifd.set_tag_u64_values(dng_core::dng_tags::tcExifIFD as uint16, &[exif_offset]);
-        main_ifd.set_tag_u64_values(dng_core::dng_tags::tcGPSInfo as uint16, &[gps_offset]);
-        main_ifd.set_tag_u64_values(tcStripOffsets as uint16, &[data_offset]);
+            let mut gm_dir = dng_core::dng_tiff_directory::DngTiffDirectory::new();
+            gm_dir.add(Box::new(TagUint32::new(tcNewSubFileType as uint16, sfGainMap)));
+            gm_dir.add(Box::new(TagUint32::new(tcImageWidth as uint16, gm_info.image_width)));
+            gm_dir.add(Box::new(TagUint32::new(tcImageLength as uint16, gm_info.image_length)));
+            gm_dir.add(Box::new(u16s_tag(
+                tcBitsPerSample,
+                vec![gm_info.bits_per_sample[0] as uint16; gm_planes as usize],
+            )));
+            gm_dir.add(Box::new(TagUint16::new(tcCompression as uint16, gm_info.compression as uint16)));
+            gm_dir.add(Box::new(TagUint16::new(
+                tcPhotometricInterpretation as uint16,
+                piGainMap as uint16,
+            )));
+            gm_dir.add(Box::new(TagUint16::new(
+                tcSamplesPerPixel as uint16,
+                gm_planes as uint16,
+            )));
+            gm_dir.add(Box::new(TagUint16::new(
+                tcPlanarConfiguration as uint16,
+                pcInterleaved as uint16,
+            )));
+            gm_dir.add(Box::new(u16s_tag(
+                tcSampleFormat,
+                vec![gm_info.sample_format[0] as uint16; gm_planes as usize],
+            )));
+            gm_dir.add(Box::new(TagUint16::new(tcPredictor as uint16, gm_info.predictor as uint16)));
+            gm_dir.add(Box::new(u64s_tag(tcStripOffsets, vec![0])));
+
+            let gm_encoded: Vec<uint8> = {
+                let sink = dng_core::dng_memory_stream::DngMemoryStream::new();
+                let mut enc_stream = sink.stream();
+                self.encode_raw_image(gm_img, &gm_info, &mut enc_stream)?;
+                enc_stream.flush()?;
+                enc_stream.set_read_position(0)?;
+                let len = enc_stream.length() as uint32;
+                enc_stream.get(len)?
+            };
+            gm_dir.add(Box::new(u64s_tag(
+                tcStripByteCounts,
+                vec![gm_encoded.len() as uint64],
+            )));
+
+            main_ifd.add(Box::new(u64s_tag(tcSubIFDs, vec![0])));
+            gain_map_dir_and_data = Some((gm_dir, gm_encoded));
+        }
+
+        // Layout: header(8 or 16) | IFD0 | [GainMap IFD] | [EXIF IFD | GPS IFD] | data | [GainMap data].
+        let mut is_big_tiff = false;
+        let mut ifd0_offset: uint64;
+        let mut data_offset: uint64;
+        let mut gm_data_offset: uint64 = 0;
+
+        loop {
+            if is_big_tiff {
+                main_ifd.set_big_tiff(true);
+                if let Some((ref mut gm_dir, _)) = gain_map_dir_and_data {
+                    gm_dir.set_big_tiff(true);
+                }
+                if let Some(ref mut output) = exif_output {
+                    output.exif_ifd.set_big_tiff(true);
+                    output.gps_ifd.set_big_tiff(true);
+                }
+            }
+
+            ifd0_offset = if is_big_tiff { 16 } else { 8 };
+            let ifd0_size = main_ifd.size()? as uint64;
+            let mut cursor = ifd0_offset + ifd0_size;
+
+            if let Some((ref mut gm_dir, ref gm_encoded)) = gain_map_dir_and_data {
+                let gm_ifd_offset = cursor;
+                main_ifd.set_tag_u64_values(tcSubIFDs as uint16, &[gm_ifd_offset]);
+                cursor += gm_dir.size()? as uint64;
+                let _ = gm_encoded;
+            }
+
+            let (exif_offset, gps_offset) = match &exif_output {
+                Some(output) => {
+                    let exif_size = output.exif_ifd.size()? as uint64;
+                    let gps_size = output.gps_ifd.size()? as uint64;
+                    let exif_off = cursor;
+                    let gps_off = exif_off + exif_size;
+                    cursor = gps_off + gps_size;
+                    (exif_off, gps_off)
+                }
+                None => (0, 0),
+            };
+
+            data_offset = cursor;
+            cursor += encoded.len() as uint64;
+
+            if let Some((ref mut gm_dir, ref gm_encoded)) = gain_map_dir_and_data {
+                if cursor % 2 != 0 {
+                    cursor += 1;
+                }
+                gm_data_offset = cursor;
+                gm_dir.set_tag_u64_values(tcStripOffsets as uint16, &[gm_data_offset]);
+                cursor += gm_encoded.len() as uint64;
+            }
+
+            main_ifd.set_tag_u64_values(dng_core::dng_tags::tcExifIFD as uint16, &[exif_offset]);
+            main_ifd.set_tag_u64_values(dng_core::dng_tags::tcGPSInfo as uint16, &[gps_offset]);
+            main_ifd.set_tag_u64_values(tcStripOffsets as uint16, &[data_offset]);
+
+            let needs_big_tiff = cursor > 0xFFFF_FFFF;
+            if needs_big_tiff && !extras.allow_big_tiff {
+                return Err(dng_core::dng_exceptions::image_too_big_tiff());
+            }
+            if !is_big_tiff && extras.allow_big_tiff && (needs_big_tiff || self.force_big_tiff) {
+                is_big_tiff = true;
+                continue;
+            }
+            break;
+        }
 
         // Emit.
 
         stream.set_write_position(0)?;
 
         stream.put_uint16(0x4949)?; // "II"
-        stream.put_uint16(42)?;
-        stream.put_uint32(ifd0_offset as uint32)?;
+        if is_big_tiff {
+            stream.put_uint16(43)?; // magicBigTIFF
+            stream.put_uint16(8)?;
+            stream.put_uint16(0)?;
+            stream.put_uint64(ifd0_offset)?;
+        } else {
+            stream.put_uint16(42)?;
+            stream.put_uint32(ifd0_offset as uint32)?;
+        }
 
         main_ifd.put(
             stream,
             dng_core::dng_tiff_directory::offsetsRelativeToStream,
             0,
         )?;
+
+        if let Some((ref gm_dir, _)) = gain_map_dir_and_data {
+            gm_dir.put(
+                stream,
+                dng_core::dng_tiff_directory::offsetsRelativeToStream,
+                0,
+            )?;
+        }
 
         if let Some(output) = &exif_output {
             output.exif_ifd.put(
@@ -3990,9 +4532,158 @@ impl DngImageWriter {
 
         stream.put(&encoded)?;
 
+        if let Some((_, ref gm_encoded)) = gain_map_dir_and_data {
+            stream.set_write_position(gm_data_offset)?;
+            stream.put(gm_encoded)?;
+        }
+
         stream.flush()?;
 
         Ok(())
+    }
+
+    /// Encode `image` as a JXL codestream wrapped in an ISO-BMFF container
+    /// (`JXL `, `ftyp`, optional `Exif` / `xml ` / `additional_boxes`, `jxlc`,
+    /// and optional `btbl` boxes from `DngBigTableDictionary`), mirroring
+    /// `EncodeJXL_Container` + `dng_bmff_io::Write` in C++ SDK 1.7.1.
+    #[allow(clippy::too_many_arguments)]
+    pub fn write_jxl_bmff_container(
+        &mut self,
+        stream: &mut DngStream<'static>,
+        image: &dyn DngImage,
+        metadata: Option<&crate::dng_negative::DngMetadata>,
+        include_exif: bool,
+        include_xmp: bool,
+        include_iptc: bool,
+        additional_boxes: &[crate::dng_bmff::DngBmffBox],
+    ) -> DngResult<()> {
+        use crate::dng_bmff::{DngBmffBox, DngBmffIo};
+
+        // Encode raw JXL codestream via `encode_raw_image`.
+        let mut ifd = dng_core::dng_ifd::DngIfd::new();
+        ifd.image_width = image.width();
+        ifd.image_length = image.height();
+        ifd.samples_per_pixel = image.planes();
+        ifd.bits_per_sample[0] = match image.pixel_type() {
+            t if t == ttByte => 8,
+            t if t == ttFloat => 32,
+            _ => 16,
+        };
+        ifd.compression = ccJXL;
+        ifd.predictor = cpNullPredictor;
+        ifd.set_single_strip();
+
+        let codestream: Vec<uint8> = {
+            let sink = dng_core::dng_memory_stream::DngMemoryStream::new();
+            let mut enc_stream = sink.stream();
+            self.encode_raw_image(image, &ifd, &mut enc_stream)?;
+            enc_stream.flush()?;
+            enc_stream.set_read_position(0)?;
+            let len = enc_stream.length() as uint32;
+            enc_stream.get(len)?
+        };
+
+        let mut bmff = DngBmffIo::new();
+        // JXL container signature box + ftyp box.
+        bmff.add(Some(DngBmffBox::from_bytes(*b"JXL ", &[0x0D, 0x0A, 0x87, 0x0A])?));
+        bmff.add(Some(DngBmffBox::from_bytes(*b"ftyp", b"jxl \x00\x00\x00\x00jxl ")?));
+
+        if let Some(meta) = metadata {
+            if include_exif {
+                let mut exif_main = dng_core::dng_tiff_directory::DngTiffDirectory::new();
+                let out = build_exif_tag_set(
+                    &mut exif_main,
+                    &meta.exif,
+                    meta.is_maker_note_safe,
+                    meta.maker_note
+                        .as_ref()
+                        .map(|b| b.buffer())
+                        .unwrap_or(&[]),
+                    false,
+                )?;
+                if !out.exif_ifd.is_empty() || !out.gps_ifd.is_empty() {
+                    let ifd0_offset = 8u64;
+                    let ifd0_size = exif_main.size()? as uint64;
+                    let exif_offset = ifd0_offset + ifd0_size;
+                    let exif_size = if out.exif_ifd.is_empty() {
+                        0
+                    } else {
+                        out.exif_ifd.size()? as uint64
+                    };
+                    let gps_offset = exif_offset + exif_size;
+                    exif_main.set_tag_u64_values(
+                        dng_core::dng_tags::tcExifIFD as uint16,
+                        &[exif_offset],
+                    );
+                    exif_main.set_tag_u64_values(
+                        dng_core::dng_tags::tcGPSInfo as uint16,
+                        &[gps_offset],
+                    );
+
+                    let exif_sink = dng_core::dng_memory_stream::DngMemoryStream::new();
+                    let mut es = exif_sink.stream();
+                    es.set_big_endian(false);
+                    // 4-byte TIFF header offset prefix per ISO/IEC 18181-2 / C++ kNumLeadingZeroBytesForEXIF.
+                    es.put(&[0u8; 4])?;
+                    es.put_uint16(0x4949)?;
+                    es.put_uint16(42)?;
+                    es.put_uint32(ifd0_offset as uint32)?;
+                    exif_main.put(
+                        &mut es,
+                        dng_core::dng_tiff_directory::offsetsRelativeToStream,
+                        0,
+                    )?;
+                    if !out.exif_ifd.is_empty() {
+                        out.exif_ifd.put(
+                            &mut es,
+                            dng_core::dng_tiff_directory::offsetsRelativeToStream,
+                            0,
+                        )?;
+                    }
+                    if !out.gps_ifd.is_empty() {
+                        out.gps_ifd.put(
+                            &mut es,
+                            dng_core::dng_tiff_directory::offsetsRelativeToStream,
+                            0,
+                        )?;
+                    }
+                    es.flush()?;
+                    es.set_read_position(0)?;
+                    let elen = es.length() as uint32;
+                    let ebytes = es.get(elen)?;
+                    bmff.add(Some(DngBmffBox::from_bytes(*b"Exif", &ebytes)?));
+                }
+            }
+
+            if include_xmp {
+                let xmp_block = meta.xmp.serialize(true, 0, 0, false, false)?;
+                if xmp_block.logical_size() > 0 {
+                    bmff.add(Some(DngBmffBox::from_bytes(*b"xml ", xmp_block.buffer())?));
+                }
+            }
+
+            if include_iptc {
+                if let Some(iptc) = &meta.iptc_block {
+                    if !iptc.buffer().is_empty() {
+                        bmff.add(Some(DngBmffBox::from_bytes(*b"xml ", iptc.buffer())?));
+                    }
+                }
+            }
+        }
+
+        for extra in additional_boxes {
+            bmff.add(Some(extra.try_clone()?));
+        }
+
+        bmff.add(Some(DngBmffBox::from_bytes(*b"jxlc", &codestream)?));
+
+        if let Some(meta) = metadata {
+            if !meta.big_table_dictionary.is_empty() {
+                bmff.update_big_tables(&meta.big_table_dictionary, true)?;
+            }
+        }
+
+        bmff.write(stream)
     }
 }
 

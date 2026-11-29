@@ -736,29 +736,17 @@ impl DngMetadata {
         xmp_in_sidecar: bool,
         xmp_is_newer: bool,
     ) -> bool {
-        let result = (|| -> DngResult<()> {
-            let mut temp_xmp = DngXmp::new();
+        let mut temp_xmp = DngXmp::new();
 
-            let mut dictionary = self.big_table_dictionary.clone();
+        let mut dictionary = self.big_table_dictionary.clone();
 
-            dual_parse_xmp(host, &mut temp_xmp, &mut dictionary, buffer);
+        dual_parse_xmp(host, &mut temp_xmp, &mut dictionary, buffer);
 
-            self.reset_xmp_sidecar_newer(temp_xmp, xmp_in_sidecar, xmp_is_newer);
+        self.reset_xmp_sidecar_newer(temp_xmp, xmp_in_sidecar, xmp_is_newer);
 
-            self.big_table_dictionary = dictionary;
+        self.big_table_dictionary = dictionary;
 
-            Ok(())
-        })();
-
-        match result {
-            Ok(()) => true,
-            Err(_) => {
-                // The C++ re-raises transient errors and swallows parse
-                // errors; the port swallows both here (the caller re-checks
-                // HaveValidEmbeddedXMP), see INTEGRATION_NOTES.
-                false
-            }
-        }
+        true
     }
 
     /// `SetEmbeddedXMP (host, buffer, count)`.
@@ -3631,12 +3619,14 @@ impl DngNegative {
 
     /// `FindOriginalRawFileDigest ()` (dng_negative.cpp:2460).
     pub fn find_original_raw_file_digest(&mut self) {
-        if self.original_raw_file_digest.is_null() && self.original_raw_file_data.is_some() {
-            let mut printer = DngMd5Printer::new();
+        if self.original_raw_file_digest.is_null() {
+            if let Some(ref data) = self.original_raw_file_data {
+                let mut printer = DngMd5Printer::new();
 
-            printer.process(self.original_raw_file_data.as_ref().unwrap().buffer());
+                printer.process(data.buffer());
 
-            self.original_raw_file_digest = *printer.result();
+                self.original_raw_file_digest = *printer.result();
+            }
         }
     }
 
@@ -5336,8 +5326,16 @@ impl DngNegative {
         // Read the image.
 
         {
-            let ifd = &info.ifd[info.enhanced_index as usize];
-            ifd.read_image(host, stream, &stage3_ref)?;
+            let mut reader = crate::dng_read_image::DngReadImage::new();
+            reader.threads = host.perform_area_task_threads();
+            let image_dyn: &dyn dng_core::DngImage = &*stage3_ref.read().unwrap();
+            reader.read(
+                &enhanced_ifd,
+                stream,
+                image_dyn,
+                self.enhanced_lossy_compressed_image.as_deref_mut(),
+                None,
+            )?;
         }
 
         // Stage 3 black level.
@@ -5525,17 +5523,11 @@ impl DngNegative {
             // later.  In this case, the flattening of the transparency mask
             // happens on the stage3 image.
 
-            if self.transparency_mask.is_some() && host.save_dng_version() < dngVersion_1_4_0_0
-            {
-                self.raw_image_stage = RawImageStage::PostOpcode3;
-            } else if self.opcode_list3.min_version(false) > host.save_dng_version()
+            if (self.transparency_mask.is_some() && host.save_dng_version() < dngVersion_1_4_0_0)
+                || self.opcode_list3.min_version(false) > host.save_dng_version()
                 || self.opcode_list3.always_apply()
+                || host.preferred_size() != 0
             {
-                self.raw_image_stage = RawImageStage::PostOpcode3;
-            }
-            // If we are not doing a full resolution read, then always save
-            // the DNG from the processed stage 3 image.
-            else if host.preferred_size() != 0 {
                 self.raw_image_stage = RawImageStage::PostOpcode3;
             } else if host.save_linear_dng() {
                 // If the opcode list 3 has optional tags that are beyond the
@@ -5549,9 +5541,8 @@ impl DngNegative {
                 }
             } else if self.opcode_list2.min_version(false) > host.save_dng_version()
                 || self.opcode_list2.always_apply()
+                || self.need_lossy_compress_mosaic_jxl(host)
             {
-                self.raw_image_stage = RawImageStage::PostOpcode2;
-            } else if self.need_lossy_compress_mosaic_jxl(host) {
                 self.raw_image_stage = RawImageStage::PostOpcode2;
             } else if self.opcode_list1.min_version(false) > host.save_dng_version()
                 || self.opcode_list1.always_apply()
@@ -7242,8 +7233,16 @@ impl DngNegative {
             // Read the image.
 
             {
-                let ifd = &info.ifd[info.depth_index as usize];
-                ifd.read_image(host, stream, &depth_ref)?;
+                let mut reader = crate::dng_read_image::DngReadImage::new();
+                reader.threads = host.perform_area_task_threads();
+                let image_dyn: &dyn dng_core::DngImage = &*depth_ref.read().unwrap();
+                reader.read(
+                    &depth_ifd,
+                    stream,
+                    image_dyn,
+                    self.raw_lossy_compressed_depth_map.as_deref_mut(),
+                    None,
+                )?;
             }
 
             self.has_depth_map = self.depth_map.is_some();
@@ -9185,7 +9184,7 @@ mod tests {
             .expect("raw lossy image must be set");
 
         assert_eq!(lossy.compression_code, ccJXL);
-        assert!(lossy.tiles.data.len() > 0);
+        assert!(!lossy.tiles.data.is_empty());
         assert!(lossy.tiles.data[0].is_some());
 
         // Decode tile 0 through the dng-jxl crate and compare against the

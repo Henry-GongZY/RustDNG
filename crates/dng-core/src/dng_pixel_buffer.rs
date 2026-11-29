@@ -455,8 +455,8 @@ impl DngPixelBuffer {
         Ok(index as usize)
     }
 
-    /// Public form of `pixel_element_index` for direct-storage fast paths
-    /// (DngSimpleImage rotate/trim; extension documented in DESIGN.md).
+    // Public form of `pixel_element_index` for direct-storage fast paths
+    // (DngSimpleImage rotate/trim; extension documented in DESIGN.md).
     // -------------------------------------------------- typed data views
 
     /// `as_u8_slice` on the owned pixel data (None when the pixel type is

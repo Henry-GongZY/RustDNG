@@ -277,6 +277,14 @@ impl DngOpcodeList {
     }
 }
 
+// Test-only helper accessors.
+#[cfg(test)]
+impl DngOpcodeList {
+    fn always_apply_flag_for_test(&self) -> bool {
+        self.always_apply
+    }
+}
+
 // ---------------------------------------------------------------------------
 
 #[cfg(test)]
@@ -444,13 +452,5 @@ mod tests {
 
         let block = list.spool().unwrap().unwrap();
         assert_eq!(&block.buffer()[20..36], &[0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 9, 0, 0, 0, 9]);
-    }
-}
-
-// Test-only helper accessors.
-#[cfg(test)]
-impl DngOpcodeList {
-    fn always_apply_flag_for_test(&self) -> bool {
-        self.always_apply
     }
 }

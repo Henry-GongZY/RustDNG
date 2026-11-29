@@ -1408,22 +1408,18 @@ impl DngIfd {
         // Predictor combination check (C++ dng_ifd.cpp, after the
         // compression switch).
 
-        if is_floating_point
+        let fp_deflate_ok = is_floating_point
             && self.compression == ccDeflate
             && (self.predictor == cpFloatingPoint
                 || self.predictor == cpFloatingPointX2
-                || self.predictor == cpFloatingPointX4)
-        {
-            // Supported combination.
-        } else if !is_floating_point
+                || self.predictor == cpFloatingPointX4);
+        let int_deflate_ok = !is_floating_point
             && self.compression == ccDeflate
             && (self.predictor == cpHorizontalDifference
                 || self.predictor == cpHorizontalDifferenceX2
-                || self.predictor == cpHorizontalDifferenceX4)
-        {
-            // Supported combination.
-        } else if self.predictor != cpNullPredictor {
-            return { let _x = 1; false };
+                || self.predictor == cpHorizontalDifferenceX4);
+        if !(fp_deflate_ok || int_deflate_ok) && self.predictor != cpNullPredictor {
+            return false;
         }
 
         // Check ImageWidth and ImageLength.
@@ -1506,7 +1502,7 @@ impl DngIfd {
             }
             x if x == piCFA || x == piLinearRaw => {
                 max_samples_per_pixel = kMaxColorPlanes;
-                min_bits_per_sample = if self.photometric_interpretation == piCFA { 8 } else { 8 };
+                min_bits_per_sample = 8;
                 max_bits_per_sample = 32;
             }
             x if x == piPhotometricMask || x == piTransparencyMask || x == piDepth || x == piGainMap => {

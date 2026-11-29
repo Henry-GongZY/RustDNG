@@ -47,19 +47,21 @@
   machinery + `CleanUpMetadataForUpdate` + `DNGUpdateMetadata`.
 
 ### dng_image_writer.rs
-* Core WriteDNG pipeline only (see the module doc's scope note): WriteTIFF
-  non-DNG, profile_tag_set/color_tag_set full surface, gain-map sub-IFD,
-  masked RGB tables, semantic masks, preview list and BMFF writer are
-  deferred with PORT-NOTEs; `WriteDNG`/`WriteDNGWithMetadata`/
-  `WriteDNGUncompressed`/`SetEncodeSettingsForIFD`/
-  `MinBackwardVersionForCompression` are complete.
+* Full `WriteDNG` / `WriteDNGWithMetadata` / `write_dng_with_extras`
+  pipeline including `PreviewList`, `GainMap` SubIFD, `SemanticMask`
+  SubIFDs, `DepthMap` SubIFD, `EnhancedImage` SubIFD, `BigTIFF`
+  (`allow_big_tiff`), `write_jxl_bmff_container`, and `WriteTIFF` /
+  `write_tiff_with_extras` (uncompressed, deflate with predictors, lossy
+  JPEG, JXL, resolution block, Adobe 8BIM / thumbnail `tcAdobeData`,
+  GainMap SubIFD, and BigTIFF).
 * Strip/tile offsets use ttLong8 via `TagBigUints` and are updated on the
   in-memory directory via `set_tag_u64_values` prior to writing.
 * The deflate path applies the predictors exactly like the C++ (horizontal
   difference for ints, byte-plane FP delta big-endian for floats) before
   zlib; the lossless-JPEG path goes through the SDK's own encoder
   (`dng_lossless_jpeg::encode_lossless_jpeg`); ccJXL uses the dng-jxl
-  modular encoder at quality 100.
+  modular encoder at quality 100 (lossy JXL VarDCT falls back to quantized
+  modular JXL).
 
 ### dng_render.rs
 * The ACR3 default tone-curve tables are extracted verbatim from the C++
@@ -67,12 +69,10 @@
 * The baseline bottleneck math (gDNGSuite reference implementations in
   dng_reference.cpp) is inlined: ABC/ABCD→RGB, HueSatMap (2.5D + 3D with
   encode/decode tables), RGB→Gray/RGB, 1D table, RGBTone (+ overrange
-  variants), ProfileGainTableMap trilinear.
-* MaskedRGBTables (DNG 1.7) is not applied — needs dng_reference
-  RGB-table machinery + profile APIs (documented `NotSupported` note).
-* `DngRenderTask` receives `profile_gain_table_map` directly from
-  `NegativeRenderSnapshot` and `profile_tone_curve` directly through
-  `DngRenderParams` (no global mutex or `'static` leak).
+  variants), ProfileGainTableMap trilinear, and MaskedRGBTables (DNG 1.7).
+* `DngRenderTask` receives `profile_gain_table_map` and `masked_rgb_tables`
+  directly from `NegativeRenderSnapshot` and `profile_tone_curve` directly
+  through `DngRenderParams` (no global mutex or `'static` leak).
 
 ### dng_lens_correction.rs
 * Full port of `dng_lens_correction.h/.cpp` (SDK 1.7.1) — `DngWarpParams`,

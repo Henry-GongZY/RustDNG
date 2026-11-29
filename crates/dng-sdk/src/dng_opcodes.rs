@@ -766,6 +766,6 @@ mod tests {
         // For a preview with SkipIfPreview flag it would be skipped, but
         // this opcode lacks the flag; minVersion == dngVersion_Current so it
         // is still applied.
-        assert!(dngVersion_Current >= 0x01070000);
+        const { assert!(dngVersion_Current >= 0x01070000); }
     }
 }

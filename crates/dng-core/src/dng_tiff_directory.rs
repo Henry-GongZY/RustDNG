@@ -297,6 +297,13 @@ impl TiffTag for TagBigUint {
         1
     }
     fn set_count(&mut self, _count: uint32) {}
+    fn set_bigtiff(&mut self, is_bigtiff: bool) {
+        self.tag_type = if is_bigtiff {
+            ttLong8 as uint16
+        } else {
+            ttLong as uint16
+        };
+    }
     fn put(&self, stream: &mut DngStream) -> DngResult<()> {
         if self.tag_type == ttLong as uint16 {
             if self.value > 0xFFFF_FFFF {
@@ -342,6 +349,13 @@ impl TiffTag for TagBigUints {
     }
     fn set_count(&mut self, count: uint32) {
         self.data.truncate(count as usize);
+    }
+    fn set_bigtiff(&mut self, is_bigtiff: bool) {
+        self.tag_type = if is_bigtiff {
+            ttLong8 as uint16
+        } else {
+            ttLong as uint16
+        };
     }
     fn put(&self, stream: &mut DngStream) -> DngResult<()> {
         for &x in &self.data {

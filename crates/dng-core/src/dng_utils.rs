@@ -1029,9 +1029,7 @@ pub fn histogram_area(
         for row in tile.t..tile.b {
             for col in tile.l..tile.r {
                 let x = buffer.const_pixel_u16(row, col, plane)? as uint32;
-                if max_value == 0x0FFFF {
-                    hist[x as usize] += 1;
-                } else if x <= max_value {
+                if max_value == 0x0FFFF || x <= max_value {
                     hist[x as usize] += 1;
                 }
             }

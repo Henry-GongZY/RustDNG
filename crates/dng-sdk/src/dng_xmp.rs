@@ -1325,7 +1325,7 @@ impl DngXmp {
         // Terminate the standard block with a closing xpacket if we can fit.
         const TAIL: &[u8] = b"</x:xmpmeta><?xpacket end=\"w\"?>";
         // Reserve room for the tail.
-        while std_block.len() + TAIL.len() > kStdLimit && std_block.len() > 0 {
+        while std_block.len() + TAIL.len() > kStdLimit && !std_block.is_empty() {
             std_block.pop();
         }
         std_block.extend_from_slice(TAIL);
@@ -1560,24 +1560,14 @@ impl DngXmp {
         // If both are valid, we need to resolve.
 
         if exif_date_time.is_valid() && xmp_date_time.is_valid() {
-            // Kludge: The Nikon D4 is writing date only date/times into
-            // XMP, so prefer the EXIF values if the XMP only contains a
-            // date.
-
-            if xmp_date_time.is_date_only() {
-                // Prefer EXIF date/time (already in `exif_date_time`).
-            }
-            // Kludge: Nikon sometimes writes XMP values without a time zone
-            // but the EXIF contains a valid time zone.  So in that case,
-            // prefer the EXIF.
-            else if exif_date_time.date_time() == xmp_date_time.date_time()
-                && exif_date_time.time_zone().is_valid()
-                && !xmp_date_time.time_zone().is_valid()
-            {
-                // Prefer EXIF date/time (already in `exif_date_time`).
-            }
-            // Else assume that XMP is correct.
-            else {
+            // Kludge: The Nikon D4 is writing date only date/times into XMP, so
+            // prefer EXIF if XMP only contains a date, or if Nikon wrote XMP
+            // without a time zone while EXIF has a valid time zone.
+            let prefer_exif = xmp_date_time.is_date_only()
+                || (exif_date_time.date_time() == xmp_date_time.date_time()
+                    && exif_date_time.time_zone().is_valid()
+                    && !xmp_date_time.time_zone().is_valid());
+            if !prefer_exif {
                 *exif_date_time = xmp_date_time.clone();
             }
         }

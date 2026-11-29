@@ -2818,7 +2818,7 @@ mod tests {
     #[test]
     fn vignette_params_and_gain_table() -> DngResult<()> {
         let mut host = DngHost::new();
-        let mut negative = DngNegative::new(&mut host).unwrap();
+        let negative = DngNegative::new(&mut host).unwrap();
 
         // All-zero params: NOP.
 
@@ -2865,7 +2865,7 @@ mod tests {
         let bounds = DngRect::from_corners(0, 0, 16, 16);
 
         opcode
-            .prepare(&mut negative, 1, DngPoint::new(16, 16), bounds, 1, ttFloat)
+            .prepare(&negative, 1, DngPoint::new(16, 16), bounds, 1, ttFloat)
             .unwrap();
 
         assert!(opcode.gain_table.is_some());

@@ -13,9 +13,26 @@ Replaces the DNG SDK's libjxl dependency (`dng_jxl.cpp`, `JXL_ReadMe.txt`).
   64-bit largesize, end-of-file boxes). Box order mirrors `dng_jxl.cpp`:
   `ftyp`, Exif, `xml `, `colr`, then the codestream box. Exif boxes carry the
   4-byte zero TIFF-offset prefix (`kNumLeadingZeroBytesForEXIF`).
-- **Encoder** (`encode/`): ground-up pure-Rust JPEG XL **modular-mode
-  lossless** encoder written against the `jxl-modular` / `jxl-frame` /
-  `jxl-image` / `jxl-coding` decoder sources as bitstream ground truth:
+- **Encoder** (`encode/`): ground-up pure-Rust JPEG XL encoder written
+  against the `jxl-modular` / `jxl-frame` / `jxl-image` / `jxl-coding`
+  decoder sources as bitstream ground truth, with two frame modes:
+  - **VarDCT (frequency-domain lossy)** for `quality < 100` on 3/4-channel
+    images (`vardct.rs`): XYB color transform (forward transform in
+    `color_xyb.rs`, exact mathematical inverse of `jxl-color`'s
+    `xyb::run` + `OpsinInverseMatrix`, all constants f16-quantized exactly
+    like the decoder reads them), fixed 8x8 DCT (`dct8x8.rs`, the precise
+    inverse of `jxl-render`'s IDCT), all-default quantizer/block-context/
+    correlation bundles, custom (encoding mode 6) Dct8 dequant-matrix
+    weights scaled per quality distance and per channel, chroma-from-luma
+    compensated at quantization time, adaptive LF smoothing skipped via
+    frame flag, Gaborish/EPF disabled, single pass. AC tokens are coded
+    with a two-pass canonical Huffman prefix code (`entropy.rs`:
+    package-merge length-limited, complex/simple histogram forms matching
+    `jxl-coding prefix.rs`); LF/alpha modular streams keep the shared
+    uniform-code residual coder. Alpha (4th channel) is carried losslessly
+    as a modular extra channel (global stream for ≤256x256 images,
+    per-group streams otherwise).
+  - **Modular (lossless)** for `quality >= 100` and for grayscale lossy:
   - LSB-first bit packing (matches `jxl_bitstream::Bitstream`)
   - SizeHeader / ImageMetadata / ColourEncoding / BitDepth writers
   - FrameHeader for a regular modular still frame (no crop, no animation,
@@ -40,18 +57,21 @@ Replaces the DNG SDK's libjxl dependency (`dng_jxl.cpp`, `JXL_ReadMe.txt`).
 
 ## Deviations / simplifications (PORT-NOTEs)
 
-1. **Encoder is modular-mode only.** No VarDCT, no XYB, no patches/splines/
-   noise, no animation, no progressive passes, no reference frames. The
-   `quality` option maps as follows:
+1. **Encoder frame modes.** The `quality` option maps as follows:
    - `quality >= 100` → bit-exact lossless modular (matches libjxl
      `distance = 0` behavior used by `EncodeJXL` when
      `settings.Distance() <= 0`).
-   - `quality < 100` → still modular; samples are uniformly quantized
-     (step derived from the SDK's `JXLQualityToDistance` table) before
-     lossless encoding. This is an honest *approximation* of lossy behavior,
-     not rate-controlled: output size is not guaranteed to shrink with
-     quality, and the fidelity/size tradeoff differs from libjxl's VarDCT.
-     Full VarDCT is out of scope for this port.
+   - `quality < 100`, 3/4 channels → **VarDCT lossy** (XYB + 8x8 DCT +
+     Huffman-coded AC). Not rate-controlled: quantization steps derive from
+     the SDK's `JXLQualityToDistance` table via fixed global_scale /
+     matrix-scale formulas calibrated on round-trip error tests, so the
+     fidelity/size tradeoff differs from libjxl's psychovisual allocator.
+     Grayscale lossy keeps the old uniform-quantized modular path (VarDCT
+     frames always carry 3 color channels).
+   - VarDCT MVP subset: fixed 8x8 blocks (no 16x16/32x32/AFV/Hornuss), no
+     adaptive block sizing, no patches/splines/noise, no progressive passes,
+     no reference frames, filters disabled, `hf_mul = 1`, single HF preset,
+     natural (non-permuted) coefficient order.
 2. **`effort` is ignored** (single encoding strategy), as anticipated by the
    ARCHITECTURE.md contract.
 3. **ICC profiles**: the codestream always declares an *enum* color encoding
