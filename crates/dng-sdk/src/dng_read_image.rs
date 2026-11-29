@@ -1942,11 +1942,7 @@ impl DngReadImage {
             }
         }
 
-        if !Self::can_read_tile(ifd) {
-            return false;
-        }
-
-        true
+        Self::can_read_tile(ifd)
     }
 
     /// `Read` — read the whole image described by `ifd` into `image`.

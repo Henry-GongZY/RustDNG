@@ -122,11 +122,7 @@ pub trait DngWarpParams: Send + Sync {
 
         let center = self.center();
 
-        if center.h < 0.0 || center.h > 1.0 || center.v < 0.0 || center.v > 1.0 {
-            return false;
-        }
-
-        true
+        (0.0..=1.0).contains(&center.h) && (0.0..=1.0).contains(&center.v)
     }
 
     /// `IsValidForNegative (negative)`.
@@ -135,11 +131,7 @@ pub trait DngWarpParams: Send + Sync {
             return false;
         }
 
-        if self.planes() != 1 && self.planes() != negative.color_channels() {
-            return false;
-        }
-
-        true
+        self.planes() == 1 || self.planes() == negative.color_channels()
     }
 
     /// `PropagateToAllPlanes (totalPlanes)`.
@@ -277,14 +269,9 @@ impl DngWarpParamsRadial {
         let min_valid_radius = self.valid_range[plane as usize][0];
         let max_valid_radius = self.valid_range[plane as usize][1];
 
-        if !(0.0 <= min_valid_radius
+        0.0 <= min_valid_radius
             && min_valid_radius < max_valid_radius
-            && max_valid_radius <= 1.0)
-        {
-            return false;
-        }
-
-        true
+            && max_valid_radius <= 1.0
     }
 
     /// `IsNOP (plane)`.
@@ -544,15 +531,7 @@ impl DngWarpParams for DngWarpParamsRectilinear {
             return false;
         }
 
-        if self.center_point.h < 0.0
-            || self.center_point.h > 1.0
-            || self.center_point.v < 0.0
-            || self.center_point.v > 1.0
-        {
-            return false;
-        }
-
-        true
+        (0.0..=1.0).contains(&self.center_point.h) && (0.0..=1.0).contains(&self.center_point.v)
     }
 
     fn propagate_to_all_planes(&mut self, total_planes: uint32) {
@@ -768,15 +747,7 @@ impl DngWarpParams for DngWarpParamsFisheye {
             return false;
         }
 
-        if self.center_point.h < 0.0
-            || self.center_point.h > 1.0
-            || self.center_point.v < 0.0
-            || self.center_point.v > 1.0
-        {
-            return false;
-        }
-
-        true
+        (0.0..=1.0).contains(&self.center_point.h) && (0.0..=1.0).contains(&self.center_point.v)
     }
 
     fn propagate_to_all_planes(&mut self, total_planes: uint32) {
@@ -2040,15 +2011,7 @@ impl DngVignetteRadialParams {
             return false;
         }
 
-        if self.center.h < 0.0
-            || self.center.h > 1.0
-            || self.center.v < 0.0
-            || self.center.v > 1.0
-        {
-            return false;
-        }
-
-        true
+        (0.0..=1.0).contains(&self.center.h) && (0.0..=1.0).contains(&self.center.v)
     }
 }
 

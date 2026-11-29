@@ -1815,11 +1815,7 @@ impl DngIfd {
             }
         }
 
-        if self.cfa_layout < 1 || self.cfa_layout > 9 {
-            return false;
-        }
-
-        true
+        (1..=9).contains(&self.cfa_layout)
     }
 
     /// `TilesAcross ()`.

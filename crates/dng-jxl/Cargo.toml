@@ -13,10 +13,10 @@ half = { workspace = true }
 # path happens to work, but the in-place fallback is deterministic across
 # runtimes and deployment targets.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-jxl-oxide = { version = "0.11", features = ["rayon"] }
+jxl-oxide = { workspace = true, features = ["rayon"] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-jxl-oxide = { version = "0.11", default-features = false }
+jxl-oxide = { workspace = true }
 
 # Test-only: reference parsers used to validate hand-written headers
 # against the real decoder-side grammar (kept out of release builds).

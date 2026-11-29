@@ -6,7 +6,7 @@ license-file.workspace = true
 description = "Pure-Rust XMP data model + RDF/XML engine for the RustDNG project (replaces the Adobe XMP Toolkit usage in the DNG SDK)"
 
 [dependencies]
-quick-xml = "0.37"
+quick-xml = { workspace = true }
 
 [lints]
 workspace = true

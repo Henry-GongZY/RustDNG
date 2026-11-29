@@ -262,14 +262,10 @@ impl Dng1dFunction for DngSplineSolver {
         if self.x.len() != 2 {
             return false;
         }
-        if self.x[0] != 0.0
-            || self.x[1] != 1.0
-            || self.y[0] != 0.0
-            || self.y[1] != 1.0
-        {
-            return false;
-        }
-        true
+        self.x[0] == 0.0
+            && self.x[1] == 1.0
+            && self.y[0] == 0.0
+            && self.y[1] == 1.0
     }
 
     fn evaluate(&self, x: real64) -> real64 {

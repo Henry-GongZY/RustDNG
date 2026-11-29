@@ -141,11 +141,7 @@ impl DngIptc {
         if self.copyright_notice.not_empty() {
             return false;
         }
-        if self.description.not_empty() || self.description_writer.not_empty() {
-            return false;
-        }
-
-        true
+        self.description.is_empty() && self.description_writer.is_empty()
     }
 
     /// `NotEmpty ()`.

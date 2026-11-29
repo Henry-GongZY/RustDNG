@@ -6,8 +6,8 @@ license-file.workspace = true
 description = "Pure-Rust JPEG encode/decode facade for the RustDNG project (replaces libjpeg usage in the DNG SDK)"
 
 [dependencies]
-jpeg-encoder = "0.6"
-zune-jpeg = "0.4"
+jpeg-encoder = { workspace = true }
+zune-jpeg = { workspace = true }
 zune-core = "0.4"
 
 [lints]
