@@ -41,10 +41,10 @@ use dng_core::dng_stream::DngStream;
 use dng_core::dng_string::DngString;
 use dng_core::dng_tag_types::{ttByte, ttFloat, ttLong, ttShort, ttUndefined};
 use dng_core::dng_tag_values::{
-    ccDeflate, ccJXL, ccJPEG, ccLossyJPEG, ccUncompressed, cpFloatingPoint, sfPreviewImage,
-    cpHorizontalDifference, cpNullPredictor, pcInterleaved, piCFA, piLinearRaw, sfFloatingPoint,
-    sfUnsignedInteger, dngVersion_1_1_0_0, dngVersion_1_4_0_0, dngVersion_1_5_0_0,
-    dngVersion_1_6_0_0, dngVersion_1_7_0_0,
+    ccDeflate, ccJXL, ccJPEG, ccLossyJPEG, ccUncompressed, cpFloatingPoint, cpHorizontalDifference,
+    cpNullPredictor, dngVersion_1_1_0_0, dngVersion_1_4_0_0, dngVersion_1_5_0_0,
+    dngVersion_1_6_0_0, dngVersion_1_7_0_0, pcInterleaved, piCFA, piLinearRaw, piPhotometricMask,
+    sfFloatingPoint, sfPreviewImage, sfSemanticMask, sfUnsignedInteger,
 };
 use dng_core::dng_tags::{
     tcActiveArea, tcAnalogBalance, tcAsShotNeutral, tcAsShotWhiteXY, tcBaselineExposure,
@@ -53,13 +53,13 @@ use dng_core::dng_tags::{
     tcCFAPattern, tcCFAPlaneColor, tcCFARepeatPatternDim, tcColorMatrix1, tcColorMatrix2,
     tcColorimetricReference, tcCompression, tcDefaultCropOrigin, tcDefaultCropSize,
     tcDNGBackwardVersion, tcDNGVersion, tcExifIFD, tcForwardMatrix1, tcForwardMatrix2,
-    tcImageDescription, tcImageLength, tcImageWidth, tcIPTC_NAA, tcMaskedAreas,
+    tcImageDescription, tcImageLength, tcImageWidth, tcIPTC_NAA, tcMaskSubArea, tcMaskedAreas,
     tcNewSubFileType, tcNoiseProfile, tcOpcodeList1, tcOpcodeList2, tcOpcodeList3,
     tcOrientation, tcPhotometricInterpretation, tcPlanarConfiguration, tcPredictor,
     tcProfileGainTableMap, tcProfileGainTableMap2, tcProfileName, tcRawDataUniqueID,
-    tcSampleFormat, tcSamplesPerPixel, tcShadowScale, tcSoftware, tcStripByteCounts,
-    tcStripOffsets, tcSubIFDs, tcTileByteCounts, tcTileLength, tcTileOffsets, tcTileWidth,
-    tcUniqueCameraModel, tcWhiteLevel,
+    tcSampleFormat, tcSamplesPerPixel, tcSemanticInstanceID, tcSemanticName, tcShadowScale,
+    tcSoftware, tcStripByteCounts, tcStripOffsets, tcSubIFDs, tcTileByteCounts, tcTileLength,
+    tcTileOffsets, tcTileWidth, tcUniqueCameraModel, tcWhiteLevel, tcXMP,
 };
 use dng_core::dng_tiff_directory::{
     TagBigUints, TagOwnedDataPtr, TagSRationalPtr, TagString, TagURationalPtr, TagUint16,
@@ -550,9 +550,12 @@ impl DngImageWriter {
                 .image_stats()
                 .is_valid_for_plane_count(negative.color_channels());
 
+        let has_semantic_masks = negative.semantic_masks.iter().any(|m| m.mask.is_some());
+
         if has_1_7_features
             || has_image_stats
             || has_image_sequence_info
+            || has_semantic_masks
             || negative.colorimetric_reference() == 2 // crOutputReferredHDR
         {
             dng_version = max_uint32(dng_version, dngVersion_1_7_0_0);
@@ -1221,32 +1224,195 @@ impl DngImageWriter {
         // achieves this by computing sizes with placeholder offsets, see
         // dng_image_writer.cpp).
 
-        let ifd0_base_size = main_ifd.size()? as uint64;
-        let raw_ifd_size0 = raw_ifd.size()? as uint64;
-        let exif_ifd_size0 = exif_ifd.size()? as uint64;
+        // --------------------------------------------------------------
+        // Semantic mask SubIFDs (DNG 1.7).
+        // --------------------------------------------------------------
 
-        let mut raw_ifd_offset = ifd0_offset + ifd0_base_size;
-        let mut exif_ifd_offset = raw_ifd_offset + raw_ifd_size0;
-        let mut data_offset = exif_ifd_offset
-            + if has_exif { exif_ifd_size0 } else { 0 };
+        struct SemanticMaskSubIfd {
+            info: dng_core::dng_ifd::DngIfd,
+            dir: dng_core::dng_tiff_directory::DngTiffDirectory,
+            encoded: Vec<uint8>,
+        }
 
-        // SubIFDs + ExifIFD linkage.
+        let mut semantic_sub_ifds: Vec<SemanticMaskSubIfd> = Vec::new();
 
-        // IFD0 acts as the metadata/preview directory (C++ marks it as the
-        // preview image when the raw data lives in a SubIFD).
+        for sem_mask in &negative.semantic_masks {
+            let Some(mask_img_ref) = &sem_mask.mask else {
+                continue;
+            };
+
+            let mask_img = mask_img_ref.read().unwrap();
+
+            let mut sem_info = dng_core::dng_ifd::DngIfd::new();
+            sem_info.new_sub_file_type = sfSemanticMask;
+            sem_info.image_width = mask_img.width();
+            sem_info.image_length = mask_img.height();
+            sem_info.samples_per_pixel = mask_img.planes();
+            sem_info.bits_per_sample[0] = match mask_img.pixel_type() {
+                x if x == ttByte => 8,
+                x if x == ttFloat => 32,
+                x if x == dng_core::dng_tag_types::ttLong => 32,
+                _ => 16,
+            };
+            sem_info.sample_format[0] = if mask_img.pixel_type() == ttFloat {
+                sfFloatingPoint
+            } else {
+                sfUnsignedInteger
+            };
+            sem_info.photometric_interpretation = piPhotometricMask;
+
+            let mask_wants_jxl = !uncompressed
+                && (sem_mask
+                    .lossy_compressed
+                    .as_ref()
+                    .map(|lc| lc.compression_code == ccJXL)
+                    .unwrap_or(false)
+                    || raw_lossy_compressed_code == Some(ccJXL));
+
+            if mask_wants_jxl {
+                sem_info.compression = ccJXL;
+                sem_info.predictor = cpNullPredictor;
+                sem_info.set_single_strip();
+            } else {
+                Self::set_encode_settings_for_ifd(
+                    &*mask_img,
+                    uncompressed,
+                    max_backward_version,
+                    &mut sem_info,
+                )?;
+            }
+
+            let mut sem_dir = dng_core::dng_tiff_directory::DngTiffDirectory::new();
+
+            sem_dir.add(Box::new(TagUint32::new(
+                tcNewSubFileType as uint16,
+                sfSemanticMask,
+            )));
+            sem_dir.add(Box::new(TagUint32::new(
+                tcImageWidth as uint16,
+                sem_info.image_width,
+            )));
+            sem_dir.add(Box::new(TagUint32::new(
+                tcImageLength as uint16,
+                sem_info.image_length,
+            )));
+            let sem_bits: Vec<uint16> = (0..sem_info.samples_per_pixel)
+                .map(|_| sem_info.bits_per_sample[0] as uint16)
+                .collect();
+            sem_dir.add(Box::new(u16s_tag(tcBitsPerSample, sem_bits)));
+            sem_dir.add(Box::new(TagUint16::new(
+                tcCompression as uint16,
+                sem_info.compression as uint16,
+            )));
+            sem_dir.add(Box::new(TagUint16::new(
+                tcPhotometricInterpretation as uint16,
+                sem_info.photometric_interpretation as uint16,
+            )));
+            sem_dir.add(Box::new(TagUint16::new(
+                tcSamplesPerPixel as uint16,
+                sem_info.samples_per_pixel as uint16,
+            )));
+            sem_dir.add(Box::new(TagUint16::new(
+                tcPlanarConfiguration as uint16,
+                pcInterleaved as uint16,
+            )));
+            let sem_formats: Vec<uint16> = (0..sem_info.samples_per_pixel)
+                .map(|_| sem_info.sample_format[0] as uint16)
+                .collect();
+            sem_dir.add(Box::new(u16s_tag(tcSampleFormat, sem_formats)));
+            sem_dir.add(Box::new(TagUint16::new(
+                tcPredictor as uint16,
+                sem_info.predictor as uint16,
+            )));
+
+            if sem_mask.name.not_empty() {
+                sem_dir.add(Box::new(string_tag(tcSemanticName, sem_mask.name.clone())));
+            }
+            if sem_mask.instance_id.not_empty() {
+                sem_dir.add(Box::new(string_tag(
+                    tcSemanticInstanceID,
+                    sem_mask.instance_id.clone(),
+                )));
+            }
+            if sem_mask.is_mask_sub_area_valid() {
+                sem_dir.add(Box::new(u32s_tag(
+                    tcMaskSubArea,
+                    sem_mask.mask_sub_area.to_vec(),
+                )));
+            }
+            if let Some(xmp_bytes) = &sem_mask.xmp {
+                if !xmp_bytes.is_empty() {
+                    sem_dir.add(Box::new(owned_tag(tcXMP, ttByte, xmp_bytes.to_vec())));
+                }
+            }
+
+            if sem_info.uses_tiles {
+                sem_dir.add(Box::new(TagUint32::new(
+                    tcTileWidth as uint16,
+                    sem_info.tile_width,
+                )));
+                sem_dir.add(Box::new(TagUint32::new(
+                    tcTileLength as uint16,
+                    sem_info.tile_length,
+                )));
+                sem_dir.add(Box::new(u64s_tag(tcTileOffsets, vec![0])));
+                sem_dir.add(Box::new(u64s_tag(tcTileByteCounts, vec![0])));
+            } else {
+                sem_dir.add(Box::new(u64s_tag(tcStripOffsets, vec![0])));
+                sem_dir.add(Box::new(u64s_tag(tcStripByteCounts, vec![0])));
+            }
+
+            let pre_compressed_jxl = if sem_info.compression == ccJXL {
+                sem_mask
+                    .lossy_compressed
+                    .as_ref()
+                    .filter(|lc| lc.compression_code == ccJXL && lc.tiles.data.len() == 1)
+                    .and_then(|lc| lc.tiles.data[0].as_ref())
+                    .map(|b| b.buffer().to_vec())
+            } else {
+                None
+            };
+
+            let sem_encoded = if let Some(bytes) = pre_compressed_jxl {
+                bytes
+            } else {
+                let sink = dng_core::dng_memory_stream::DngMemoryStream::new();
+                let mut encode_stream = sink.stream();
+                self.encode_raw_image(&*mask_img, &sem_info, &mut encode_stream)?;
+                encode_stream.flush()?;
+                encode_stream.set_read_position(0)?;
+                let len = encode_stream.length() as uint32;
+                encode_stream.get(len)?
+            };
+
+            semantic_sub_ifds.push(SemanticMaskSubIfd {
+                info: sem_info,
+                dir: sem_dir,
+                encoded: sem_encoded,
+            });
+        }
+
+        // --------------------------------------------------------------
+        // Layout computation.
+        // --------------------------------------------------------------
+        // Tag placement adds tags to main_ifd and raw_ifd whose sizes depend
+        // on the tag counts, so we compute sizes in two passes: first add
+        // placeholder offset tags (exact count!), then recompute offsets.
+
+        let sub_ifd_count = 1 + semantic_sub_ifds.len();
+
         main_ifd.add(Box::new(TagUint32::new(
             tcNewSubFileType as uint16,
             sfPreviewImage,
         )));
 
-        main_ifd.add(Box::new(u64s_tag(tcSubIFDs, vec![raw_ifd_offset])));
+        main_ifd.add(Box::new(u64s_tag(tcSubIFDs, vec![0u64; sub_ifd_count])));
 
         if has_exif {
-            main_ifd.add(Box::new(u64s_tag(tcExifIFD, vec![exif_ifd_offset])));
+            main_ifd.add(Box::new(u64s_tag(tcExifIFD, vec![0u64])));
         }
 
-        // Strip or tile offset tags (values = data_offset; byte counts are
-        // patched after encoding).
+        // Strip or tile offset tags (values patched after encoding).
 
         if raw_ifd_info.uses_tiles {
             raw_ifd.add(Box::new(TagUint32::new(
@@ -1259,11 +1425,11 @@ impl DngImageWriter {
                 raw_ifd_info.tile_length,
             )));
 
-            raw_ifd.add(Box::new(u64s_tag(tcTileOffsets, vec![data_offset])));
+            raw_ifd.add(Box::new(u64s_tag(tcTileOffsets, vec![0])));
 
             raw_ifd.add(Box::new(u64s_tag(tcTileByteCounts, vec![0])));
         } else {
-            raw_ifd.add(Box::new(u64s_tag(tcStripOffsets, vec![data_offset])));
+            raw_ifd.add(Box::new(u64s_tag(tcStripOffsets, vec![0])));
 
             raw_ifd.add(Box::new(u64s_tag(tcStripByteCounts, vec![0])));
         }
@@ -1274,14 +1440,24 @@ impl DngImageWriter {
         let raw_ifd_size = raw_ifd.size()? as uint64;
         let exif_ifd_size = exif_ifd.size()? as uint64;
 
-        raw_ifd_offset = ifd0_offset + ifd0_size;
-        exif_ifd_offset = raw_ifd_offset + raw_ifd_size;
-        data_offset = exif_ifd_offset + if has_exif { exif_ifd_size } else { 0 };
+        let raw_ifd_offset = ifd0_offset + ifd0_size;
+        let mut cursor_ifd = raw_ifd_offset + raw_ifd_size;
+        let mut sub_ifd_offsets = Vec::with_capacity(sub_ifd_count);
+        sub_ifd_offsets.push(raw_ifd_offset);
 
-        // Pre-encode the image data so all tag values are final before
-        // emission (single-pass output; the C++ uses mutable tags to patch
-        // after streaming — the port encodes first instead, which keeps
-        // file-stream output correct).
+        for sem in &semantic_sub_ifds {
+            sub_ifd_offsets.push(cursor_ifd);
+            cursor_ifd += sem.dir.size()? as uint64;
+        }
+
+        let exif_ifd_offset = cursor_ifd;
+        let mut data_offset = exif_ifd_offset + if has_exif { exif_ifd_size } else { 0 };
+        if data_offset % 2 != 0 {
+            data_offset += 1;
+        }
+
+        // Pre-encode the raw image data so all tag values are final before
+        // emission (single-pass output).
 
         let encoded: Vec<uint8> = {
             let sink = dng_core::dng_memory_stream::DngMemoryStream::new();
@@ -1302,9 +1478,9 @@ impl DngImageWriter {
         let encode_count = encoded.len() as uint64;
 
         // Set the final offset/byte-count values on the placeholder tags
-        // (C++ mutable tags) BEFORE emission.
+        // BEFORE emission.
 
-        main_ifd.set_tag_u64_values(tcSubIFDs as uint16, &[raw_ifd_offset]);
+        main_ifd.set_tag_u64_values(tcSubIFDs as uint16, &sub_ifd_offsets);
 
         if has_exif {
             main_ifd.set_tag_u64_values(tcExifIFD as uint16, &[exif_ifd_offset]);
@@ -1328,8 +1504,10 @@ impl DngImageWriter {
             &[encode_count],
         );
 
-        // Big-table payload offsets: they land immediately after the raw
-        // image, even-aligned (deterministic before emission).
+        // Big-table payload offsets + semantic mask data offsets: they land
+        // immediately after the raw image, even-aligned.
+
+        let mut sem_data_offsets: Vec<uint64> = Vec::with_capacity(semantic_sub_ifds.len());
 
         {
             let mut cursor = data_offset + encode_count;
@@ -1350,6 +1528,32 @@ impl DngImageWriter {
                 dng_core::dng_tags::tcBigTableOffsets as uint16,
                 &offsets,
             );
+
+            for sem in &mut semantic_sub_ifds {
+                if cursor % 2 != 0 {
+                    cursor += 1;
+                }
+                let sem_offset = cursor;
+                let sem_len = sem.encoded.len() as uint64;
+                sem.dir.set_tag_u64_values(
+                    if sem.info.uses_tiles {
+                        tcTileOffsets as uint16
+                    } else {
+                        tcStripOffsets as uint16
+                    },
+                    &[sem_offset],
+                );
+                sem.dir.set_tag_u64_values(
+                    if sem.info.uses_tiles {
+                        tcTileByteCounts as uint16
+                    } else {
+                        tcStripByteCounts as uint16
+                    },
+                    &[sem_len],
+                );
+                sem_data_offsets.push(sem_offset);
+                cursor += sem_len;
+            }
         }
 
         // Emit header + IFDs.
@@ -1373,6 +1577,14 @@ impl DngImageWriter {
             dng_core::dng_tiff_directory::offsetsRelativeToStream,
             0,
         )?;
+
+        for sem in &semantic_sub_ifds {
+            sem.dir.put(
+                stream,
+                dng_core::dng_tiff_directory::offsetsRelativeToStream,
+                0,
+            )?;
+        }
 
         if has_exif {
             exif_ifd.put(
@@ -1399,6 +1611,14 @@ impl DngImageWriter {
 
                 stream.put(payload)?;
             }
+        }
+
+        // Semantic mask image payloads: even-aligned after big-table payloads.
+
+        for (sem, &expected_offset) in semantic_sub_ifds.iter().zip(sem_data_offsets.iter()) {
+            stream.pad_align2()?;
+            debug_assert_eq!(stream.position(), expected_offset);
+            stream.put(&sem.encoded)?;
         }
 
         stream.flush()?;

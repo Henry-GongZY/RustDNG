@@ -7,15 +7,19 @@ use dng_core::dng_pixel_buffer::{DngPixelBuffer, PixelData};
 use dng_core::dng_simple_image::DngSimpleImage;
 use dng_core::dng_tag_types::{ttByte, ttFloat, ttShort};
 use dng_core::dng_tag_values::{
-    ccDeflate, ccJXL, ccLossyJPEG, ccUncompressed, pcInterleaved, dngVersion_1_4_0_0,
+    ccDeflate, ccJXL, ccLossyJPEG, ccUncompressed, dngVersion_1_4_0_0, dngVersion_1_7_0_0,
+    pcInterleaved,
 };
-use dng_core::{DngHost, DngMatrix, DngPoint, DngPointReal64, DngRect, DngResult, DngStream, DngVector, ImageRef};
+use dng_core::{
+    DngHost, DngMatrix, DngPoint, DngPointReal64, DngRect, DngResult, DngStream, DngString,
+    DngVector, ImageRef,
+};
 use dng_sdk::dng_camera_profile::DngCameraProfile;
 use dng_sdk::dng_gain_map::DngGainTableMap;
 use dng_sdk::dng_image_writer::DngImageWriter;
 use dng_sdk::dng_info::DngInfo;
 use dng_sdk::dng_jpeg_image::DngLossyCompressedImage;
-use dng_sdk::dng_negative::DngNegative;
+use dng_sdk::dng_negative::{DngNegative, DngSemanticMask};
 use dng_sdk::dng_render::DngRender;
 
 fn make_u16_image(width: u32, height: u32, planes: u32, fill: impl Fn(u32, u32, u32) -> u16) -> DngResult<ImageRef> {
@@ -361,6 +365,130 @@ fn e2e_profile_gain_table_map_v2_and_tiff_jxl_roundtrip() -> DngResult<()> {
     )?;
     tiff_mem.flush()?;
     assert!(tiff_mem.length() > 64);
+
+    Ok(())
+}
+
+#[test]
+fn e2e_semantic_mask_write_and_read_roundtrip() -> DngResult<()> {
+    let mut host = DngHost::new();
+    let width = 8u32;
+    let height = 6u32;
+    let stage3 = make_u16_image(width, height, 1, |r, c, _| (r * 100 + c * 10) as u16)?;
+
+    // Build two semantic masks: one Deflate-compressed u8 with sub-area + XMP,
+    // and one JXL-compressed u8 mask via compress_semantic_masks_jxl.
+    let mask1_bounds = DngRect::from_size_point(DngPoint::new(4, 4));
+    let mask1_img = DngSimpleImage::from_buffer(DngPixelBuffer::with_planar_config(
+        mask1_bounds,
+        0,
+        1,
+        ttByte,
+        pcInterleaved,
+        PixelData::U8((0..16u8).map(|v| v * 15).collect()),
+    )?)?
+    .into_image_ref()?;
+
+    let mask2_bounds = DngRect::from_size_point(DngPoint::new(height as i32, width as i32));
+    let mask2_img = DngSimpleImage::from_buffer(DngPixelBuffer::with_planar_config(
+        mask2_bounds,
+        0,
+        1,
+        ttByte,
+        pcInterleaved,
+        PixelData::U8((0..(width * height) as u8).map(|v| v.wrapping_mul(3)).collect()),
+    )?)?
+    .into_image_ref()?;
+
+    let mut negative = DngNegative::new(&mut host)?;
+    negative.set_stage3_image(Some(stage3));
+    negative.set_default_crop_size_u32(width, height);
+
+    let sem1 = DngSemanticMask {
+        name: DngString::from_bytes(b"sky"),
+        instance_id: DngString::from_bytes(b"inst-sky-001"),
+        xmp: Some(std::sync::Arc::new(b"<x:xmpmeta/>".to_vec())),
+        mask: Some(mask1_img),
+        mask_sub_area: [1, 2, width, height],
+        lossy_compressed: None,
+    };
+    let sem2 = DngSemanticMask {
+        name: DngString::from_bytes(b"person"),
+        instance_id: DngString::from_bytes(b"inst-person-002"),
+        xmp: None,
+        mask: Some(mask2_img),
+        mask_sub_area: [0, 0, 0, 0],
+        lossy_compressed: None,
+    };
+    negative.append_semantic_mask(sem1)?;
+    negative.append_semantic_mask(sem2)?;
+
+    let mut writer = DngImageWriter::new();
+    negative.compress_semantic_masks_jxl(&mut host, &mut writer, false)?;
+    assert!(negative.semantic_mask(0)?.lossy_compressed.is_some());
+    assert!(negative.semantic_mask(1)?.lossy_compressed.is_some());
+
+    let mut mem = DngMemoryStream::new().stream();
+    mem.set_big_endian(false);
+    writer.write_dng(&mut host, &mut mem, &mut negative, dngVersion_1_4_0_0, false, false)?;
+    mem.flush()?;
+
+    mem.set_read_position(0)?;
+    let len = mem.length() as u32;
+    let bytes = mem.get(len)?;
+    let mut read_stream = DngStream::from_static(&bytes, 0);
+    read_stream.set_big_endian(false);
+
+    let mut info = DngInfo::new();
+    info.parse(&mut host, &mut read_stream)?;
+    info.post_parse(&mut host)?;
+    assert!(info.is_valid_dng());
+    assert!(info.shared.dng_version >= dngVersion_1_7_0_0);
+    assert_eq!(info.semantic_mask_indices.len(), 2);
+
+    let mut re_neg = DngNegative::new(&mut host)?;
+    re_neg.parse(&mut host, &mut read_stream, &mut info)?;
+    re_neg.post_parse(&mut host, &mut read_stream, &mut info)?;
+    re_neg.read_semantic_masks(&mut host, &mut read_stream, &mut info)?;
+
+    assert_eq!(re_neg.num_semantic_masks(), 2);
+    let m0 = re_neg.semantic_mask(0)?;
+    assert_eq!(m0.name.get(), b"sky");
+    assert_eq!(m0.instance_id.get(), b"inst-sky-001");
+    assert_eq!(m0.mask_sub_area, [1, 2, width, height]);
+    assert_eq!(m0.xmp.as_deref().map(|v| v.as_slice()), Some(b"<x:xmpmeta/>".as_slice()));
+
+    let m0_img = m0.mask.as_ref().unwrap().read().unwrap();
+    let mut m0_buf = DngPixelBuffer::with_planar_config(
+        mask1_bounds,
+        0,
+        1,
+        ttByte,
+        pcInterleaved,
+        PixelData::U8(vec![0u8; 16]),
+    )?;
+    m0_img.do_get(&mut m0_buf)?;
+    let expected_m0: Vec<u8> = (0..16u8).map(|v| v * 15).collect();
+    assert_eq!(m0_buf.as_u8_slice().unwrap(), expected_m0.as_slice());
+
+    let m1 = re_neg.semantic_mask(1)?;
+    assert_eq!(m1.name.get(), b"person");
+    assert_eq!(m1.instance_id.get(), b"inst-person-002");
+    assert_eq!(m1.mask_sub_area, [0, 0, 0, 0]);
+    let m1_img = m1.mask.as_ref().unwrap().read().unwrap();
+    let mut m1_buf = DngPixelBuffer::with_planar_config(
+        mask2_bounds,
+        0,
+        1,
+        ttByte,
+        pcInterleaved,
+        PixelData::U8(vec![0u8; (width * height) as usize]),
+    )?;
+    m1_img.do_get(&mut m1_buf)?;
+    let expected_m1: Vec<u8> = (0..(width * height) as u8)
+        .map(|v| v.wrapping_mul(3))
+        .collect();
+    assert_eq!(m1_buf.as_u8_slice().unwrap(), expected_m1.as_slice());
 
     Ok(())
 }

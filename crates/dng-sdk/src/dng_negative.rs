@@ -7516,12 +7516,26 @@ impl DngNegative {
             // Workaround for early files that use lossy JPEG with Compression
             // tag value 7.
 
+            let mut reader = crate::dng_read_image::DngReadImage::new();
+            reader.threads = host.perform_area_task_threads();
+
             if ifd.compression == dng_core::dng_tag_values::ccJPEG {
                 // First try to read it directly as Lossless JPEG.
 
                 let mut try_lossy_jpeg = false;
 
-                match ifd.read_image(host, stream, &image_ref) {
+                let read_res = {
+                    let image_dyn: &dyn dng_core::DngImage = &*image_ref.read().unwrap();
+                    reader.read(
+                        &ifd,
+                        stream,
+                        image_dyn,
+                        lossy_compressed.as_deref_mut(),
+                        None,
+                    )
+                };
+
+                match read_res {
                     Ok(()) => {}
 
                     Err(e) => {
@@ -7537,8 +7551,6 @@ impl DngNegative {
                     }
                 }
 
-                // TODO: JXL support for semantic masks, too?
-
                 if try_lossy_jpeg {
                     let mut ifd_clone = ifd.clone();
 
@@ -7551,10 +7563,24 @@ impl DngNegative {
                         &ifd_clone,
                     );
 
-                    ifd_clone.read_image(host, stream, &image_ref)?;
+                    let image_dyn: &dyn dng_core::DngImage = &*image_ref.read().unwrap();
+                    reader.read(
+                        &ifd_clone,
+                        stream,
+                        image_dyn,
+                        lossy_compressed.as_deref_mut(),
+                        None,
+                    )?;
                 }
             } else {
-                ifd.read_image(host, stream, &image_ref)?;
+                let image_dyn: &dyn dng_core::DngImage = &*image_ref.read().unwrap();
+                reader.read(
+                    &ifd,
+                    stream,
+                    image_dyn,
+                    lossy_compressed.as_deref_mut(),
+                    None,
+                )?;
             }
 
             let mut mask = DngSemanticMask::default();
