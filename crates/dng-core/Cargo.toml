@@ -2,7 +2,8 @@
 name = "dng-core"
 version.workspace = true
 edition.workspace = true
-license.workspace = true
+license-file.workspace = true
+description = "Core types, streams, IFD/TIFF directory, image buffers, color/matrix primitives, and bottlenecks for RustDNG"
 
 [dependencies]
 half = { workspace = true }

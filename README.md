@@ -12,7 +12,7 @@ See [ARCHITECTURE.md](ARCHITECTURE.md) (contract + status log) and each crate's 
 |---|---|---|
 | `dng-core` | SDK foundation (`dng_stream`, `dng_ifd`, `dng_tiff_directory`, `dng_pixel_buffer`, images, matrix/color primitives, resample, MD5 fingerprints, zlib glue…) | 47 modules, mirrors `dng_*.cpp` 1:1 |
 | `dng-jpeg` | libjpeg | `jpeg-encoder` (enc) + `zune-jpeg` (dec) facade |
-| `dng-jxl` | libjxl | decode via `jxl-oxide`; **encoder is hand-written pure Rust** (modular mode, BMFF container with Exif/XMP/ICC boxes) |
+| `dng-jxl` | libjxl | decode via `jxl-oxide`; **encoder is hand-written pure Rust** (modular lossless + VarDCT lossy mode, BMFF container with Exif/XMP/ICC boxes) |
 | `dng-xmp` | XMP Toolkit | full XMP data model + RDF/XML parser/serializer + packet protocol |
 | `dng-sdk` | the SDK proper | negative, EXIF, IPTC, XMP glue, opcodes, big tables, previews, lossless JPEG (cc 34892), read/write pipeline, render |
 | `dng-validate` | `dng_validate` CLI | validation / conversion tool |

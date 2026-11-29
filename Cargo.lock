@@ -96,7 +96,7 @@ dependencies = [
 
 [[package]]
 name = "dng-jpeg"
-version = "0.1.0"
+version = "1.7.1"
 dependencies = [
  "jpeg-encoder",
  "zune-core",
@@ -105,7 +105,7 @@ dependencies = [
 
 [[package]]
 name = "dng-jxl"
-version = "0.1.0"
+version = "1.7.1"
 dependencies = [
  "half",
  "jxl-bitstream",
@@ -120,7 +120,7 @@ dependencies = [
 
 [[package]]
 name = "dng-sdk"
-version = "0.1.0"
+version = "1.7.1"
 dependencies = [
  "crc32fast",
  "dng-core",
@@ -133,7 +133,7 @@ dependencies = [
 
 [[package]]
 name = "dng-validate"
-version = "0.1.0"
+version = "1.7.1"
 dependencies = [
  "dng-core",
  "dng-sdk",
@@ -141,7 +141,7 @@ dependencies = [
 
 [[package]]
 name = "dng-xmp"
-version = "0.1.0"
+version = "1.7.1"
 dependencies = [
  "quick-xml",
 ]

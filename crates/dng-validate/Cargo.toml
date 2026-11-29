@@ -1,7 +1,9 @@
 [package]
 name = "dng-validate"
-version = "0.1.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+description = "CLI validation and rendering tool for RustDNG (mirrors dng_validate)"
 
 [[bin]]
 name = "dng-validate"

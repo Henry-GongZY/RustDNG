@@ -1,7 +1,9 @@
 [package]
 name = "dng-sdk"
-version = "0.1.0"
-edition = "2021"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+description = "Pure-Rust port of the Adobe DNG SDK 1.7.1 high-level negative, metadata, opcode, read/write, and render pipeline"
 
 [dependencies]
 dng-core = { path = "../dng-core" }

@@ -1,8 +1,8 @@
 [package]
 name = "dng-xmp"
-version = "0.1.0"
-edition = "2021"
-license = "MIT"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
 description = "Pure-Rust XMP data model + RDF/XML engine for the RustDNG project (replaces the Adobe XMP Toolkit usage in the DNG SDK)"
 
 [dependencies]

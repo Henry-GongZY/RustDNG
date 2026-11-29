@@ -1,9 +1,9 @@
 [package]
 name = "dng-jxl"
-version = "0.1.0"
-edition = "2021"
-license = "MIT"
-description = "JPEG XL decode (jxl-oxide) + hand-written pure-Rust modular-mode encoder for the RustDNG project"
+version.workspace = true
+edition.workspace = true
+license-file.workspace = true
+description = "JPEG XL decode (jxl-oxide) + hand-written pure-Rust modular lossless & VarDCT lossy encoder for the RustDNG project"
 
 [dependencies]
 half = { workspace = true }
