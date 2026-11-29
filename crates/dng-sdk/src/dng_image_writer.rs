@@ -43,8 +43,9 @@ use dng_core::dng_tag_types::{ttByte, ttFloat, ttLong, ttShort, ttUndefined};
 use dng_core::dng_tag_values::{
     ccDeflate, ccJXL, ccJPEG, ccLossyJPEG, ccUncompressed, cpFloatingPoint, cpHorizontalDifference,
     cpNullPredictor, dngVersion_1_1_0_0, dngVersion_1_4_0_0, dngVersion_1_5_0_0,
-    dngVersion_1_6_0_0, dngVersion_1_7_0_0, pcInterleaved, piCFA, piLinearRaw, piPhotometricMask,
-    sfFloatingPoint, sfPreviewImage, sfSemanticMask, sfUnsignedInteger,
+    dngVersion_1_6_0_0, dngVersion_1_7_0_0, pcInterleaved, piCFA, piGainMap, piLinearRaw,
+    piPhotometricMask, sfFloatingPoint, sfGainMap, sfPreviewImage, sfSemanticMask,
+    sfUnsignedInteger,
 };
 use dng_core::dng_tags::{
     tcActiveArea, tcAnalogBalance, tcAsShotNeutral, tcAsShotWhiteXY, tcBaselineExposure,
@@ -57,7 +58,8 @@ use dng_core::dng_tags::{
     tcNewSubFileType, tcNoiseProfile, tcOpcodeList1, tcOpcodeList2, tcOpcodeList3,
     tcOrientation, tcPhotometricInterpretation, tcPlanarConfiguration, tcPredictor,
     tcProfileGainTableMap, tcProfileGainTableMap2, tcProfileName, tcRawDataUniqueID,
-    tcSampleFormat, tcSamplesPerPixel, tcSemanticInstanceID, tcSemanticName, tcShadowScale,
+    tcRGBTables, tcSampleFormat, tcSamplesPerPixel, tcSemanticInstanceID, tcSemanticName,
+    tcShadowScale,
     tcSoftware, tcStripByteCounts, tcStripOffsets, tcSubIFDs, tcTileByteCounts, tcTileLength,
     tcTileOffsets, tcTileWidth, tcUniqueCameraModel, tcWhiteLevel, tcXMP,
 };
@@ -162,15 +164,13 @@ fn srational_matrix_tag(code: uint32, matrix: &dng_core::DngMatrix) -> TagSRatio
 fn image_samples_u16(image: &dyn DngImage, area: DngRect) -> DngResult<Vec<uint16>> {
     let planes = image.planes();
 
-    let sample_count = area.w() as usize * area.h() as usize * planes as usize;
-
     let mut buffer = DngPixelBuffer::with_planar_config(
         area,
         0,
         planes,
         image.pixel_type(),
         pcInterleaved,
-        PixelData::U16(vec![0u16; sample_count]),
+        DngPixelBuffer::allocate_data(area, planes, image.pixel_type())?,
     )?;
 
     image.get(&mut buffer, dng_core::dng_image::EdgeNone, 0, 0)?;
@@ -462,13 +462,40 @@ impl DngImageWriter {
     #[allow(clippy::too_many_arguments)]
     pub fn write_dng_with_metadata(
         &mut self,
-        _host: &mut DngHost,
+        host: &mut DngHost,
         stream: &mut DngStream,
         negative: &mut DngNegative,
         metadata: &crate::dng_negative::DngMetadata,
         max_backward_version: uint32,
         uncompressed: bool,
+        allow_big_tiff: bool,
+    ) -> DngResult<()> {
+        self.write_dng_with_extras(
+            host,
+            stream,
+            negative,
+            metadata,
+            None,
+            max_backward_version,
+            uncompressed,
+            allow_big_tiff,
+            None,
+        )
+    }
+
+    /// `WriteDNGWithMetadata` with optional `DngPreviewList` and `gain_map_image` SubIFDs.
+    #[allow(clippy::too_many_arguments)]
+    pub fn write_dng_with_extras(
+        &mut self,
+        _host: &mut DngHost,
+        stream: &mut DngStream,
+        negative: &mut DngNegative,
+        metadata: &crate::dng_negative::DngMetadata,
+        preview_list: Option<&crate::dng_preview::DngPreviewList>,
+        max_backward_version: uint32,
+        uncompressed: bool,
         _allow_big_tiff: bool,
+        gain_map_image: Option<&dyn DngImage>,
     ) -> DngResult<()> {
         // Was the original file lossy compressed with JPEG or some other
         // method?
@@ -551,11 +578,19 @@ impl DngImageWriter {
                 .is_valid_for_plane_count(negative.color_channels());
 
         let has_semantic_masks = negative.semantic_masks.iter().any(|m| m.mask.is_some());
+        let has_gain_map_ifd = gain_map_image.is_some();
+        let has_jxl_preview = preview_list
+            .map(|list| {
+                (0..list.count()).any(|i| list.preview(i).ifd.compression == ccJXL)
+            })
+            .unwrap_or(false);
 
         if has_1_7_features
             || has_image_stats
             || has_image_sequence_info
             || has_semantic_masks
+            || has_gain_map_ifd
+            || has_jxl_preview
             || negative.colorimetric_reference() == 2 // crOutputReferredHDR
         {
             dng_version = max_uint32(dng_version, dngVersion_1_7_0_0);
@@ -567,7 +602,18 @@ impl DngImageWriter {
             || negative.opcode_list2().min_version(false) >= dngVersion_1_6_0_0
             || negative.opcode_list3().min_version(false) >= dngVersion_1_6_0_0;
 
-        if has_opcode_1_6 || negative.has_profile_gain_table_map() {
+        let mut has_rgb_tables = false;
+        {
+            let mut p0 = crate::dng_camera_profile::DngCameraProfile::new();
+            if negative.get_profile_by_id(&DngCameraProfileId::default(), &mut p0, true, None) {
+                has_rgb_tables = p0
+                    .masked_rgb_tables()
+                    .map(|t| !t.is_nop())
+                    .unwrap_or(false);
+            }
+        }
+
+        if has_opcode_1_6 || negative.has_profile_gain_table_map() || has_rgb_tables {
             dng_version = max_uint32(dng_version, dngVersion_1_6_0_0);
         }
 
@@ -978,6 +1024,19 @@ impl DngImageWriter {
                         profile.forward_matrix2(),
                     )));
                 }
+                if let Some(tables) = profile.masked_rgb_tables() {
+                    if !tables.is_nop() {
+                        let mem = dng_core::dng_memory_stream::DngMemoryStream::new();
+                        let mut tmp_stream = mem.stream();
+                        tmp_stream.set_big_endian(stream.big_endian());
+                        tables.put_stream(&mut tmp_stream)?;
+                        tmp_stream.flush()?;
+                        tmp_stream.set_read_position(0)?;
+                        let len = tmp_stream.length() as uint32;
+                        let bytes = tmp_stream.get(len)?;
+                        main_ifd.add(Box::new(owned_tag(tcRGBTables, ttUndefined, bytes)));
+                    }
+                }
             }
         }
 
@@ -1225,16 +1284,16 @@ impl DngImageWriter {
         // dng_image_writer.cpp).
 
         // --------------------------------------------------------------
-        // Semantic mask SubIFDs (DNG 1.7).
+        // Extra SubIFDs: Semantic masks, GainMap, and PreviewList.
         // --------------------------------------------------------------
 
-        struct SemanticMaskSubIfd {
-            info: dng_core::dng_ifd::DngIfd,
+        struct ExtraSubIfd {
+            uses_tiles: bool,
             dir: dng_core::dng_tiff_directory::DngTiffDirectory,
-            encoded: Vec<uint8>,
+            tiles: Vec<Vec<uint8>>,
         }
 
-        let mut semantic_sub_ifds: Vec<SemanticMaskSubIfd> = Vec::new();
+        let mut extra_sub_ifds: Vec<ExtraSubIfd> = Vec::new();
 
         for sem_mask in &negative.semantic_masks {
             let Some(mask_img_ref) = &sem_mask.mask else {
@@ -1385,11 +1444,193 @@ impl DngImageWriter {
                 encode_stream.get(len)?
             };
 
-            semantic_sub_ifds.push(SemanticMaskSubIfd {
-                info: sem_info,
+            extra_sub_ifds.push(ExtraSubIfd {
+                uses_tiles: sem_info.uses_tiles,
                 dir: sem_dir,
-                encoded: sem_encoded,
+                tiles: vec![sem_encoded],
             });
+        }
+
+        // GainMap SubIFD (MakeGainMapIFD, dng_image_writer.cpp:6733).
+        if let Some(gm_img) = gain_map_image {
+            let planes = gm_img.planes();
+            if planes != 1 && planes != 3 {
+                return Err(program_error());
+            }
+
+            let mut gm_info = dng_core::dng_ifd::DngIfd::new();
+            gm_info.new_sub_file_type = sfGainMap;
+            gm_info.image_width = gm_img.width();
+            gm_info.image_length = gm_img.height();
+            gm_info.samples_per_pixel = planes;
+            gm_info.bits_per_sample[0] = match gm_img.pixel_type() {
+                x if x == ttByte => 8,
+                x if x == ttFloat => 32,
+                x if x == dng_core::dng_tag_types::ttLong => 32,
+                _ => 16,
+            };
+            gm_info.sample_format[0] = if gm_img.pixel_type() == ttFloat {
+                sfFloatingPoint
+            } else {
+                sfUnsignedInteger
+            };
+            gm_info.photometric_interpretation = piGainMap;
+            gm_info.set_single_strip();
+
+            if uncompressed {
+                gm_info.compression = ccUncompressed;
+                gm_info.predictor = cpNullPredictor;
+            } else if gm_img.pixel_type() == ttFloat {
+                gm_info.compression = ccDeflate;
+                gm_info.predictor = cpFloatingPoint;
+            } else {
+                gm_info.compression = ccJPEG;
+                gm_info.predictor = cpNullPredictor;
+            }
+
+            let mut gm_dir = dng_core::dng_tiff_directory::DngTiffDirectory::new();
+            gm_dir.add(Box::new(TagUint32::new(
+                tcNewSubFileType as uint16,
+                sfGainMap,
+            )));
+            gm_dir.add(Box::new(TagUint32::new(
+                tcImageWidth as uint16,
+                gm_info.image_width,
+            )));
+            gm_dir.add(Box::new(TagUint32::new(
+                tcImageLength as uint16,
+                gm_info.image_length,
+            )));
+            let gm_bits: Vec<uint16> = (0..gm_info.samples_per_pixel)
+                .map(|_| gm_info.bits_per_sample[0] as uint16)
+                .collect();
+            gm_dir.add(Box::new(u16s_tag(tcBitsPerSample, gm_bits)));
+            gm_dir.add(Box::new(TagUint16::new(
+                tcCompression as uint16,
+                gm_info.compression as uint16,
+            )));
+            gm_dir.add(Box::new(TagUint16::new(
+                tcPhotometricInterpretation as uint16,
+                gm_info.photometric_interpretation as uint16,
+            )));
+            gm_dir.add(Box::new(TagUint16::new(
+                tcSamplesPerPixel as uint16,
+                gm_info.samples_per_pixel as uint16,
+            )));
+            gm_dir.add(Box::new(TagUint16::new(
+                tcPlanarConfiguration as uint16,
+                pcInterleaved as uint16,
+            )));
+            let gm_formats: Vec<uint16> = (0..gm_info.samples_per_pixel)
+                .map(|_| gm_info.sample_format[0] as uint16)
+                .collect();
+            gm_dir.add(Box::new(u16s_tag(tcSampleFormat, gm_formats)));
+            gm_dir.add(Box::new(TagUint16::new(
+                tcPredictor as uint16,
+                gm_info.predictor as uint16,
+            )));
+            gm_dir.add(Box::new(u64s_tag(tcStripOffsets, vec![0])));
+            gm_dir.add(Box::new(u64s_tag(tcStripByteCounts, vec![0])));
+
+            let sink = dng_core::dng_memory_stream::DngMemoryStream::new();
+            let mut encode_stream = sink.stream();
+            self.encode_raw_image(gm_img, &gm_info, &mut encode_stream)?;
+            encode_stream.flush()?;
+            encode_stream.set_read_position(0)?;
+            let len = encode_stream.length() as uint32;
+            let gm_encoded = encode_stream.get(len)?;
+
+            extra_sub_ifds.push(ExtraSubIfd {
+                uses_tiles: false,
+                dir: gm_dir,
+                tiles: vec![gm_encoded],
+            });
+        }
+
+        // PreviewList SubIFDs (dng_preview_list).
+        if let Some(list) = preview_list {
+            for i in 0..list.count() {
+                let preview = list.preview(i);
+                let Some(compressed) = &preview.compressed_image else {
+                    continue;
+                };
+                let tiles: Vec<Vec<uint8>> = compressed
+                    .data
+                    .iter()
+                    .filter_map(|b| b.as_ref().map(|blk| blk.buffer().to_vec()))
+                    .collect();
+                if tiles.is_empty() {
+                    continue;
+                }
+
+                let p_ifd = &preview.ifd;
+                let mut p_dir = dng_core::dng_tiff_directory::DngTiffDirectory::new();
+                p_dir.add(Box::new(TagUint32::new(
+                    tcNewSubFileType as uint16,
+                    p_ifd.new_sub_file_type,
+                )));
+                p_dir.add(Box::new(TagUint32::new(
+                    tcImageWidth as uint16,
+                    p_ifd.image_width,
+                )));
+                p_dir.add(Box::new(TagUint32::new(
+                    tcImageLength as uint16,
+                    p_ifd.image_length,
+                )));
+                let p_bits: Vec<uint16> = (0..p_ifd.samples_per_pixel)
+                    .map(|j| p_ifd.bits_per_sample[j as usize] as uint16)
+                    .collect();
+                p_dir.add(Box::new(u16s_tag(tcBitsPerSample, p_bits)));
+                p_dir.add(Box::new(TagUint16::new(
+                    tcCompression as uint16,
+                    p_ifd.compression as uint16,
+                )));
+                p_dir.add(Box::new(TagUint16::new(
+                    tcPhotometricInterpretation as uint16,
+                    p_ifd.photometric_interpretation as uint16,
+                )));
+                p_dir.add(Box::new(TagUint16::new(
+                    tcSamplesPerPixel as uint16,
+                    p_ifd.samples_per_pixel as uint16,
+                )));
+                p_dir.add(Box::new(TagUint16::new(
+                    tcPlanarConfiguration as uint16,
+                    pcInterleaved as uint16,
+                )));
+                let p_formats: Vec<uint16> = (0..p_ifd.samples_per_pixel)
+                    .map(|j| p_ifd.sample_format[j as usize] as uint16)
+                    .collect();
+                p_dir.add(Box::new(u16s_tag(tcSampleFormat, p_formats)));
+                if p_ifd.predictor != cpNullPredictor {
+                    p_dir.add(Box::new(TagUint16::new(
+                        tcPredictor as uint16,
+                        p_ifd.predictor as uint16,
+                    )));
+                }
+
+                let tile_count = tiles.len();
+                if p_ifd.uses_tiles {
+                    p_dir.add(Box::new(TagUint32::new(
+                        tcTileWidth as uint16,
+                        p_ifd.tile_width,
+                    )));
+                    p_dir.add(Box::new(TagUint32::new(
+                        tcTileLength as uint16,
+                        p_ifd.tile_length,
+                    )));
+                    p_dir.add(Box::new(u64s_tag(tcTileOffsets, vec![0; tile_count])));
+                    p_dir.add(Box::new(u64s_tag(tcTileByteCounts, vec![0; tile_count])));
+                } else {
+                    p_dir.add(Box::new(u64s_tag(tcStripOffsets, vec![0; tile_count])));
+                    p_dir.add(Box::new(u64s_tag(tcStripByteCounts, vec![0; tile_count])));
+                }
+
+                extra_sub_ifds.push(ExtraSubIfd {
+                    uses_tiles: p_ifd.uses_tiles,
+                    dir: p_dir,
+                    tiles,
+                });
+            }
         }
 
         // --------------------------------------------------------------
@@ -1399,7 +1640,7 @@ impl DngImageWriter {
         // on the tag counts, so we compute sizes in two passes: first add
         // placeholder offset tags (exact count!), then recompute offsets.
 
-        let sub_ifd_count = 1 + semantic_sub_ifds.len();
+        let sub_ifd_count = 1 + extra_sub_ifds.len();
 
         main_ifd.add(Box::new(TagUint32::new(
             tcNewSubFileType as uint16,
@@ -1445,9 +1686,9 @@ impl DngImageWriter {
         let mut sub_ifd_offsets = Vec::with_capacity(sub_ifd_count);
         sub_ifd_offsets.push(raw_ifd_offset);
 
-        for sem in &semantic_sub_ifds {
+        for extra in &extra_sub_ifds {
             sub_ifd_offsets.push(cursor_ifd);
-            cursor_ifd += sem.dir.size()? as uint64;
+            cursor_ifd += extra.dir.size()? as uint64;
         }
 
         let exif_ifd_offset = cursor_ifd;
@@ -1504,10 +1745,10 @@ impl DngImageWriter {
             &[encode_count],
         );
 
-        // Big-table payload offsets + semantic mask data offsets: they land
+        // Big-table payload offsets + extra SubIFD data offsets: they land
         // immediately after the raw image, even-aligned.
 
-        let mut sem_data_offsets: Vec<uint64> = Vec::with_capacity(semantic_sub_ifds.len());
+        let mut extra_data_offsets: Vec<Vec<uint64>> = Vec::with_capacity(extra_sub_ifds.len());
 
         {
             let mut cursor = data_offset + encode_count;
@@ -1529,30 +1770,36 @@ impl DngImageWriter {
                 &offsets,
             );
 
-            for sem in &mut semantic_sub_ifds {
-                if cursor % 2 != 0 {
-                    cursor += 1;
+            for extra in &mut extra_sub_ifds {
+                let mut t_offsets = Vec::with_capacity(extra.tiles.len());
+                let mut t_counts = Vec::with_capacity(extra.tiles.len());
+                for tile in &extra.tiles {
+                    if cursor % 2 != 0 {
+                        cursor += 1;
+                    }
+                    let tile_off = cursor;
+                    let tile_len = tile.len() as uint64;
+                    t_offsets.push(tile_off);
+                    t_counts.push(tile_len);
+                    cursor += tile_len;
                 }
-                let sem_offset = cursor;
-                let sem_len = sem.encoded.len() as uint64;
-                sem.dir.set_tag_u64_values(
-                    if sem.info.uses_tiles {
+                extra.dir.set_tag_u64_values(
+                    if extra.uses_tiles {
                         tcTileOffsets as uint16
                     } else {
                         tcStripOffsets as uint16
                     },
-                    &[sem_offset],
+                    &t_offsets,
                 );
-                sem.dir.set_tag_u64_values(
-                    if sem.info.uses_tiles {
+                extra.dir.set_tag_u64_values(
+                    if extra.uses_tiles {
                         tcTileByteCounts as uint16
                     } else {
                         tcStripByteCounts as uint16
                     },
-                    &[sem_len],
+                    &t_counts,
                 );
-                sem_data_offsets.push(sem_offset);
-                cursor += sem_len;
+                extra_data_offsets.push(t_offsets);
             }
         }
 
@@ -1578,8 +1825,8 @@ impl DngImageWriter {
             0,
         )?;
 
-        for sem in &semantic_sub_ifds {
-            sem.dir.put(
+        for extra in &extra_sub_ifds {
+            extra.dir.put(
                 stream,
                 dng_core::dng_tiff_directory::offsetsRelativeToStream,
                 0,
@@ -1613,12 +1860,14 @@ impl DngImageWriter {
             }
         }
 
-        // Semantic mask image payloads: even-aligned after big-table payloads.
+        // Extra SubIFD payloads: even-aligned after big-table payloads.
 
-        for (sem, &expected_offset) in semantic_sub_ifds.iter().zip(sem_data_offsets.iter()) {
-            stream.pad_align2()?;
-            debug_assert_eq!(stream.position(), expected_offset);
-            stream.put(&sem.encoded)?;
+        for (extra, offsets) in extra_sub_ifds.iter().zip(extra_data_offsets.iter()) {
+            for (tile, &expected_offset) in extra.tiles.iter().zip(offsets.iter()) {
+                stream.pad_align2()?;
+                debug_assert_eq!(stream.position(), expected_offset);
+                stream.put(tile)?;
+            }
         }
 
         stream.flush()?;

@@ -1175,6 +1175,9 @@ pub struct DngRenderTask {
 
     /// Snapshot of negative-attached ProfileGainTableMap.
     profile_gain_table_map: Option<crate::dng_gain_map::DngGainTableMap>,
+
+    /// DNG 1.6 / 1.7 MaskedRGBTables render data.
+    rgb_tables_data: Option<std::sync::Arc<crate::dng_big_table::DngMaskedRgbTableRenderData>>,
 }
 
 /// The subset of `dng_render` the task needs (passed at construction).
@@ -1258,6 +1261,10 @@ impl DngRenderTask {
 
         let mut has_profile: Option<bool> = None;
 
+        let mut rgb_tables_data: Option<
+            std::sync::Arc<crate::dng_big_table::DngMaskedRgbTableRenderData>,
+        > = None;
+
         if !snapshot.is_monochrome {
             let mut spec: DngColorSpec = negative.make_color_spec(profile_id, true)?;
 
@@ -1291,6 +1298,17 @@ impl DngRenderTask {
             if negative.get_profile_by_id(profile_id, &mut profile, true, None) {
                 has_profile = Some(true);
 
+                if profile.has_masked_rgb_tables() {
+                    let mut rgb_data =
+                        crate::dng_big_table::DngMaskedRgbTableRenderData::initialize(
+                            negative, &profile,
+                        );
+                    if !rgb_data.is_nop() {
+                        rgb_data.prepare_rgb_to_rgb_table_data()?;
+                        rgb_tables_data = Some(std::sync::Arc::new(rgb_data));
+                    }
+                }
+
                 support_overrange = profile.is_hdr();
 
                 hue_sat_map = profile.hue_sat_map_for_white(spec.white_xy())?;
@@ -1322,6 +1340,17 @@ impl DngRenderTask {
 
             if negative.get_profile_by_id(profile_id, &mut profile, true, None) {
                 has_profile = Some(true);
+
+                if profile.has_masked_rgb_tables() {
+                    let mut rgb_data =
+                        crate::dng_big_table::DngMaskedRgbTableRenderData::initialize(
+                            negative, &profile,
+                        );
+                    if !rgb_data.is_nop() {
+                        rgb_data.prepare_rgb_to_rgb_table_data()?;
+                        rgb_tables_data = Some(std::sync::Arc::new(rgb_data));
+                    }
+                }
 
                 support_overrange = profile.is_hdr();
             }
@@ -1411,6 +1440,7 @@ impl DngRenderTask {
             look_table_encode,
             look_table_decode,
             profile_gain_table_map: snapshot.profile_gain_table_map.clone(),
+            rgb_tables_data,
         })
     }
 
@@ -1424,6 +1454,59 @@ impl DngRenderTask {
         dst_area: DngRect,
     ) -> DngResult<()> {
         let src_cols = src_area.w() as uint32;
+
+        // Preload semantic masks for MaskedRGBTables (if any) across src_area.
+        let tile_masks: Vec<Vec<real32>> = if let Some(rgb_tables) = &self.rgb_tables_data {
+            if rgb_tables.masked_tables.is_empty() {
+                Vec::new()
+            } else {
+                let tile_pixels = (src_area.w() as usize) * (src_area.h() as usize);
+                let mut masks_out = Vec::with_capacity(rgb_tables.masked_tables.len());
+                let mut bg_index: Option<usize> = None;
+                for (i, (_tbl, mask_opt)) in rgb_tables.masked_tables.iter().enumerate() {
+                    if let Some(mask_ref) = mask_opt {
+                        let mask_guard = mask_ref.read().unwrap();
+                        let pt = mask_guard.pixel_type();
+                        let mut m_buf = DngPixelBuffer::with_planar_config(
+                            src_area,
+                            0,
+                            1,
+                            pt,
+                            pcInterleaved,
+                            DngPixelBuffer::allocate_data(src_area, 1, pt)?,
+                        )?;
+                        mask_guard.get(&mut m_buf, dng_core::dng_image::EdgeRepeat, 0, 0)?;
+                        let floats: Vec<real32> = match &m_buf.data {
+                            PixelData::U8(v) => v.iter().map(|&x| x as f32 / 255.0).collect(),
+                            PixelData::U16(v) => v.iter().map(|&x| x as f32 / 65535.0).collect(),
+                            PixelData::F32(v) => v.clone(),
+                            PixelData::U32(v) if pt == ttFloat => {
+                                v.iter().map(|&b| real32::from_bits(b)).collect()
+                            }
+                            _ => return Err(program_error()),
+                        };
+                        masks_out.push(floats);
+                    } else {
+                        bg_index = Some(i);
+                        masks_out.push(vec![0.0f32; tile_pixels]);
+                    }
+                }
+                if let Some(bi) = bg_index {
+                    for p in 0..tile_pixels {
+                        let mut m_sum = 0.0f32;
+                        for (t, m_vec) in masks_out.iter().enumerate() {
+                            if t != bi {
+                                m_sum += m_vec[p];
+                            }
+                        }
+                        masks_out[bi][p] = 1.0f32 - m_sum.min(1.0f32);
+                    }
+                }
+                masks_out
+            }
+        } else {
+            Vec::new()
+        };
 
         // Read the float source row data (the render task runs on ttFloat
         // images).
@@ -1728,11 +1811,89 @@ impl DngRenderTask {
                 }
             }
 
-            // PORT-NOTE(dng_render.cpp:1967): the DNG 1.7 MaskedRGBTables
-            // stage requires the dng_reference RGB-table machinery and
-            // camera-profile masked-table APIs that have not landed; render
-            // falls through without applying them (the writer never emits
-            // masked RGB tables yet either).
+            // Apply DNG 1.6 / 1.7 MaskedRGBTables (dng_render.cpp:1967).
+
+            if let Some(rgb_tables) = &self.rgb_tables_data {
+                let row_off = ((src_row - src_area.t) as usize) * (src_cols as usize);
+                let row_end = row_off + (src_cols as usize);
+
+                if rgb_tables.masked_tables.is_empty() {
+                    if let Some(bg_data) = &rgb_tables.background_table_data {
+                        bg_data.process_row_32(
+                            &mut t_r,
+                            &mut t_g,
+                            &mut t_b,
+                            None,
+                            self.support_overrange,
+                        )?;
+                    }
+                } else if rgb_tables.use_sequential_method {
+                    for (i, tbl_data) in rgb_tables.masked_table_data.iter().enumerate() {
+                        tbl_data.process_row_32(
+                            &mut t_r,
+                            &mut t_g,
+                            &mut t_b,
+                            Some(&tile_masks[i][row_off..row_end]),
+                            self.support_overrange,
+                        )?;
+                    }
+                } else {
+                    // Weighted Sum Method (RefMaskedRGBTables32).
+                    let cols_n = src_cols as usize;
+                    let mut transformed: Vec<(Vec<real32>, Vec<real32>, Vec<real32>)> =
+                        Vec::with_capacity(rgb_tables.masked_table_data.len());
+
+                    for tbl_data in &rgb_tables.masked_table_data {
+                        let mut tr = t_r.clone();
+                        let mut tg = t_g.clone();
+                        let mut tb = t_b.clone();
+                        tbl_data.process_row_32(
+                            &mut tr,
+                            &mut tg,
+                            &mut tb,
+                            None,
+                            self.support_overrange,
+                        )?;
+                        transformed.push((tr, tg, tb));
+                    }
+
+                    if let Some(bg_data) = &rgb_tables.background_table_data {
+                        bg_data.process_row_32(
+                            &mut t_r,
+                            &mut t_g,
+                            &mut t_b,
+                            None,
+                            self.support_overrange,
+                        )?;
+                    }
+
+                    for col in 0..cols_n {
+                        let mut r_sum = 0.0f32;
+                        let mut g_sum = 0.0f32;
+                        let mut b_sum = 0.0f32;
+                        let mut m_sum = 0.0f32;
+
+                        for (t, (tr, tg, tb)) in transformed.iter().enumerate() {
+                            let m = tile_masks[t][row_off + col];
+                            r_sum += tr[col] * m;
+                            g_sum += tg[col] * m;
+                            b_sum += tb[col] * m;
+                            m_sum += m;
+                        }
+
+                        let bg_weight = 1.0f32 - m_sum.min(1.0f32);
+                        r_sum += t_r[col] * bg_weight;
+                        g_sum += t_g[col] * bg_weight;
+                        b_sum += t_b[col] * bg_weight;
+                        m_sum += bg_weight;
+
+                        let norm = 1.0f32 / m_sum;
+                        t_r[col] = r_sum * norm;
+                        t_g[col] = g_sum * norm;
+                        t_b[col] = b_sum * norm;
+                    }
+                }
+            }
 
             // Convert to final color space.
 

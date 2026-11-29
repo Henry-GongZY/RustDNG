@@ -878,11 +878,16 @@ impl DngShared {
                 || x == tcCalibrationIlluminant3
                 || x == tcColorMatrix1
                 || x == tcColorMatrix2
+                || x == tcForwardMatrix1
+                || x == tcForwardMatrix2
                 || x == tcProfileCalibrationSignature
                 || x == tcProfileCopyright
+                || x == tcProfileGainTableMap2
                 || x == tcProfileHueSatMapDims
                 || x == tcProfileName
-                || x == tcProfileToneCurve =>
+                || x == tcProfileToneCurve
+                || x == tcRGBTables
+                || x == tcRGBTablesDraft =>
             {
                 return self
                     .camera_profile

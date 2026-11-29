@@ -33,6 +33,7 @@ use dng_core::{
 };
 use dng_core::dng_xy_coord::{pcs_to_xyz, DngIlluminantData};
 use dng_core::{DngMatrix, DngVector};
+use crate::dng_big_table::DngMaskedRgbTables;
 use crate::dng_hue_sat_map::{DngHueSatMap, HSBModify};
 use crate::dng_gain_map::DngGainTableMap;
 use crate::dng_tone_curve::DngToneCurve;
@@ -167,6 +168,8 @@ pub struct DngCameraProfile {
 
     pub profile_gain_table_map: Option<DngGainTableMap>,
     pub profile_gain_table_map_tag_version: u32,
+
+    pub masked_rgb_tables: Option<std::sync::Arc<DngMaskedRgbTables>>,
 }
 
 impl DngCameraProfile {
@@ -767,6 +770,13 @@ impl DngCameraProfile {
             }
         }
 
+        if let Some(tables) = &self.masked_rgb_tables {
+            let mut tbl_printer = dng_core::dng_fingerprint::DngMd5Printer::new();
+            tables.add_digest(&mut tbl_printer);
+            let digest = tbl_printer.result();
+            let _ = stream.put(&digest.data);
+        }
+
         let result = printer.result().unwrap_or_default();
 
         result
@@ -1364,11 +1374,27 @@ impl DngCameraProfile {
             self.dynamic_range_info = Some(info.profile_dynamic_range.clone());
         }
 
-        // PORT-NOTE(dng_camera_profile.cpp): SetMaskedRGBTables has no
-        // counterpart field in the Rust profile yet; the captured offset is
-        // preserved on the info (masked_rgb_tables_offset).
+        if info.masked_rgb_tables_offset != 0 && info.masked_rgb_tables_count != 0 {
+            stream.set_position(info.masked_rgb_tables_offset)?;
+            self.masked_rgb_tables =
+                DngMaskedRgbTables::get_stream(stream, info.masked_rgb_tables_is_draft)?
+                    .map(std::sync::Arc::new);
+        }
 
         Ok(())
+    }
+
+    pub fn has_masked_rgb_tables(&self) -> bool {
+        self.masked_rgb_tables.is_some()
+    }
+
+    pub fn masked_rgb_tables(&self) -> Option<&std::sync::Arc<DngMaskedRgbTables>> {
+        self.masked_rgb_tables.as_ref()
+    }
+
+    pub fn set_masked_rgb_tables(&mut self, tables: Option<std::sync::Arc<DngMaskedRgbTables>>) {
+        self.masked_rgb_tables = tables;
+        self.clear_fingerprint();
     }
 
     /// Applies a parsed wire-format info block to the live profile fields.
