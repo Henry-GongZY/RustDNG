@@ -172,7 +172,11 @@ impl DngSnifferTask {
     }
 
     /// `UpdateProgress (done, total)`.
-    pub fn update_progress_units(&self, done: crate::dng_types::uint32, total: crate::dng_types::uint32) {
+    pub fn update_progress_units(
+        &self,
+        done: crate::dng_types::uint32,
+        total: crate::dng_types::uint32,
+    ) {
         self.update_progress(done as real64 / total as real64);
     }
 

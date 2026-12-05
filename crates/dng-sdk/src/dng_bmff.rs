@@ -226,7 +226,8 @@ impl DngBmffIo {
                 };
 
                 let name_bytes = name.as_bytes();
-                box_.name.copy_from_slice(&name_bytes[..4.min(name_bytes.len())]);
+                box_.name
+                    .copy_from_slice(&name_bytes[..4.min(name_bytes.len())]);
 
                 self.boxes.push(Some(box_));
             }
@@ -334,7 +335,9 @@ impl DngBmffIo {
                 continue;
             }
 
-            let Some(content) = &box_.content else { continue };
+            let Some(content) = &box_.content else {
+                continue;
+            };
 
             if content.logical_size() <= 20 {
                 continue;
@@ -482,9 +485,7 @@ mod tests {
     #[test]
     fn read_requires_ftyp_or_jxl() {
         // mdat first → BadFormat.
-        let bytes = [
-            0, 0, 0, 12, b'm', b'd', b'a', b't', 1, 2, 3, 4,
-        ];
+        let bytes = [0, 0, 0, 12, b'm', b'd', b'a', b't', 1, 2, 3, 4];
         let mut io = DngBmffIo::new();
         let mut stream = build_stream(&bytes);
         assert!(io.read(&mut stream).is_err());
@@ -563,7 +564,10 @@ mod tests {
         // First box compact (12 bytes: 8 + 4 "jxl "), second large:
         // marker(4) + name(4) + u64 length(8) + content(3) = 19 bytes.
         assert_eq!(bytes.len(), 12 + 19);
-        assert_eq!(u32::from_be_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]), 1);
+        assert_eq!(
+            u32::from_be_bytes([bytes[12], bytes[13], bytes[14], bytes[15]]),
+            1
+        );
         assert_eq!(&bytes[16..20], b"btbl");
         assert_eq!(
             u64::from_be_bytes([
@@ -603,7 +607,10 @@ mod tests {
         io.add(Some(box_compact(b"ftyp", b"jxl ")));
 
         let mut dict = DngBigTableDictionary::new();
-        dict.add_table(DngFingerprint::from_hex(b"00112233445566778899aabbccddeeff"), &[1, 2, 3]);
+        dict.add_table(
+            DngFingerprint::from_hex(b"00112233445566778899aabbccddeeff"),
+            &[1, 2, 3],
+        );
 
         io.update_big_tables(&dict, false).unwrap();
 
@@ -616,7 +623,10 @@ mod tests {
             crate::dng_big_table::parse_btbl_payload(btbl.content.as_ref().unwrap().buffer())
                 .unwrap();
         assert_eq!(version, 1);
-        assert_eq!(fp, DngFingerprint::from_hex(b"00112233445566778899aabbccddeeff"));
+        assert_eq!(
+            fp,
+            DngFingerprint::from_hex(b"00112233445566778899aabbccddeeff")
+        );
         assert_eq!(data, &[1, 2, 3]);
 
         // Running update again with the same dictionary must NOT duplicate
@@ -650,7 +660,8 @@ mod tests {
         let bb = io.boxes[2].as_ref().unwrap();
         assert_eq!(bb.name_str(), "btbl");
         let (_, fp, _) =
-            crate::dng_big_table::parse_btbl_payload(bb.content.as_ref().unwrap().buffer()).unwrap();
+            crate::dng_big_table::parse_btbl_payload(bb.content.as_ref().unwrap().buffer())
+                .unwrap();
         assert_eq!(fp, fp_bb);
 
         // Write skips the None box.

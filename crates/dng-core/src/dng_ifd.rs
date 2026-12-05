@@ -26,19 +26,17 @@ use crate::dng_errors::{DngError, DngResult};
 use crate::dng_exceptions::not_yet_implemented;
 use crate::dng_fingerprint::DngFingerprint;
 use crate::dng_parse_utils::*;
-use crate::dng_rect::DngRect;
 use crate::dng_rational::DngURational;
+use crate::dng_rect::DngRect;
+use crate::dng_safe_arithmetic::{safe_uint32_divide_up, safe_uint32_mult2};
 use crate::dng_sdk_limits::*;
 use crate::dng_shared::DngShared;
 use crate::dng_stream::DngStream;
 use crate::dng_string::DngString;
 use crate::dng_tag_types::*;
-use crate::dng_tags::*;
 use crate::dng_tag_values::*;
-use crate::dng_safe_arithmetic::{
-    safe_uint32_divide_up, safe_uint32_mult2,
-};
-use crate::dng_types::{int32, real32, real64, uint8, uint16, uint32, uint64};
+use crate::dng_tags::*;
+use crate::dng_types::{int32, real32, real64, uint16, uint32, uint64, uint8};
 use crate::dng_utils::{min_int32, min_uint32, pin_uint32, round_uint32_f64};
 
 pub const kMaxTileInfo: uint32 = 32;
@@ -151,7 +149,7 @@ pub struct DngIfd {
     pub black_level_repeat_rows: uint32,
     pub black_level_repeat_cols: uint32,
     pub black_level: [[[real64; kMaxColorPlanes as usize]; kMaxBlackPattern as usize];
-                      kMaxBlackPattern as usize],
+        kMaxBlackPattern as usize],
     pub black_level_delta_h_type: uint32,
     pub black_level_delta_h_count: uint32,
     pub black_level_delta_h_offset: uint64,
@@ -429,7 +427,12 @@ impl DngIfd {
             }
 
             x if x == tcImageWidth => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16],
+                );
                 if !check_tag_count(parent_code, tag_code, tag_count, 1, 0) {
                     return Ok(false);
                 }
@@ -437,7 +440,12 @@ impl DngIfd {
             }
 
             x if x == tcImageLength => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16],
+                );
                 if !check_tag_count(parent_code, tag_code, tag_count, 1, 0) {
                     return Ok(false);
                 }
@@ -489,7 +497,12 @@ impl DngIfd {
             }
 
             x if x == tcStripOffsets => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16, ttLong8 as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16, ttLong8 as uint16],
+                );
 
                 self.uses_strips = true;
 
@@ -523,7 +536,12 @@ impl DngIfd {
             }
 
             x if x == tcRowsPerStrip => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16],
+                );
                 check_tag_count(parent_code, tag_code, tag_count, 1, 0);
 
                 self.uses_strips = true;
@@ -531,7 +549,12 @@ impl DngIfd {
             }
 
             x if x == tcStripByteCounts => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16, ttLong8 as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16, ttLong8 as uint16],
+                );
 
                 self.uses_strips = true;
 
@@ -577,7 +600,12 @@ impl DngIfd {
             }
 
             x if x == tcTileWidth => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16],
+                );
                 check_tag_count(parent_code, tag_code, tag_count, 1, 0);
 
                 self.uses_tiles = true;
@@ -585,7 +613,12 @@ impl DngIfd {
             }
 
             x if x == tcTileLength => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16],
+                );
                 check_tag_count(parent_code, tag_code, tag_count, 1, 0);
 
                 self.uses_tiles = true;
@@ -593,7 +626,12 @@ impl DngIfd {
             }
 
             x if x == tcTileOffsets => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16, ttLong8 as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16, ttLong8 as uint16],
+                );
 
                 self.uses_tiles = true;
 
@@ -609,7 +647,12 @@ impl DngIfd {
             }
 
             x if x == tcTileByteCounts => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16, ttLong8 as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16, ttLong8 as uint16],
+                );
 
                 self.uses_tiles = true;
 
@@ -625,7 +668,17 @@ impl DngIfd {
             }
 
             x if x == tcSubIFDs => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttLong as uint16, ttLong8 as uint16, ttIFD as uint16, ttIFD8 as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[
+                        ttLong as uint16,
+                        ttLong8 as uint16,
+                        ttIFD as uint16,
+                        ttIFD8 as uint16,
+                    ],
+                );
 
                 self.sub_ifds_type = tag_type;
                 self.sub_ifds_count = tag_count;
@@ -801,7 +854,9 @@ impl DngIfd {
                 let rows = stream.tag_value_uint32(tag_type)?;
                 let cols = stream.tag_value_uint32(tag_type)?;
 
-                if !(1..=kMaxBlackPattern).contains(&rows) || !(1..=kMaxBlackPattern).contains(&cols) {
+                if !(1..=kMaxBlackPattern).contains(&rows)
+                    || !(1..=kMaxBlackPattern).contains(&cols)
+                {
                     return Ok(false);
                 }
 
@@ -810,7 +865,17 @@ impl DngIfd {
             }
 
             x if x == tcBlackLevel => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttByte as uint16, ttShort as uint16, ttRational as uint16, ttSRational as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[
+                        ttByte as uint16,
+                        ttShort as uint16,
+                        ttRational as uint16,
+                        ttSRational as uint16,
+                    ],
+                );
 
                 let mut count = self.black_level_repeat_rows * self.black_level_repeat_cols;
 
@@ -891,7 +956,12 @@ impl DngIfd {
 
             x if x == tcDefaultCropOrigin => {
                 check_main_or_enhanced_ifd(parent_code, tag_code, self.new_sub_file_type);
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16, ttRational as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16, ttRational as uint16],
+                );
                 if !check_tag_count(parent_code, tag_code, tag_count, 2, 0) {
                     return Ok(false);
                 }
@@ -902,7 +972,12 @@ impl DngIfd {
 
             x if x == tcDefaultCropSize => {
                 check_main_or_enhanced_ifd(parent_code, tag_code, self.new_sub_file_type);
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16, ttRational as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16, ttRational as uint16],
+                );
                 if !check_tag_count(parent_code, tag_code, tag_count, 2, 0) {
                     return Ok(false);
                 }
@@ -954,7 +1029,12 @@ impl DngIfd {
 
             x if x == tcActiveArea => {
                 check_main_ifd(parent_code, tag_code, self.new_sub_file_type);
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16],
+                );
                 if !check_tag_count(parent_code, tag_code, tag_count, 4, 0) {
                     return Ok(false);
                 }
@@ -967,7 +1047,12 @@ impl DngIfd {
 
             x if x == tcMaskedAreas => {
                 check_main_ifd(parent_code, tag_code, self.new_sub_file_type);
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16],
+                );
 
                 let rect_count = tag_count / 4;
 
@@ -990,7 +1075,12 @@ impl DngIfd {
             }
 
             x if x == tcPreviewApplicationName => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16, ttByte as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttAscii as uint16, ttByte as uint16],
+                );
                 parse_string_tag(
                     stream,
                     parent_code,
@@ -1002,7 +1092,12 @@ impl DngIfd {
             }
 
             x if x == tcPreviewApplicationVersion => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16, ttByte as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttAscii as uint16, ttByte as uint16],
+                );
                 parse_string_tag(
                     stream,
                     parent_code,
@@ -1014,7 +1109,12 @@ impl DngIfd {
             }
 
             x if x == tcPreviewSettingsName => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16, ttByte as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttAscii as uint16, ttByte as uint16],
+                );
                 parse_string_tag(
                     stream,
                     parent_code,
@@ -1040,7 +1140,12 @@ impl DngIfd {
             }
 
             x if x == tcPreviewDateTime => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16, ttByte as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttAscii as uint16, ttByte as uint16],
+                );
                 parse_string_tag(
                     stream,
                     parent_code,
@@ -1052,19 +1157,34 @@ impl DngIfd {
             }
 
             x if x == tcRowInterleaveFactor => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16],
+                );
                 check_tag_count(parent_code, tag_code, tag_count, 1, 0);
                 self.row_interleave_factor = stream.tag_value_uint32(tag_type)?;
             }
 
             x if x == tcColumnInterleaveFactor => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16],
+                );
                 check_tag_count(parent_code, tag_code, tag_count, 1, 0);
                 self.column_interleave_factor = stream.tag_value_uint32(tag_type)?;
             }
 
             x if x == tcSubTileBlockSize => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16],
+                );
                 if !check_tag_count(parent_code, tag_code, tag_count, 2, 0) {
                     return Ok(false);
                 }
@@ -1074,19 +1194,34 @@ impl DngIfd {
             }
 
             x if x == tcOpcodeList1 => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttUndefined as uint16, ttByte as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttUndefined as uint16, ttByte as uint16],
+                );
                 self.opcode_list1_count = tag_count;
                 self.opcode_list1_offset = tag_offset;
             }
 
             x if x == tcOpcodeList2 => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttUndefined as uint16, ttByte as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttUndefined as uint16, ttByte as uint16],
+                );
                 self.opcode_list2_count = tag_count;
                 self.opcode_list2_offset = tag_offset;
             }
 
             x if x == tcOpcodeList3 => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttUndefined as uint16, ttByte as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttUndefined as uint16, ttByte as uint16],
+                );
                 self.opcode_list3_count = tag_count;
                 self.opcode_list3_offset = tag_offset;
             }
@@ -1099,7 +1234,12 @@ impl DngIfd {
 
             x if x == tcNoiseProfile => {
                 check_main_or_enhanced_ifd(parent_code, tag_code, self.new_sub_file_type);
-                check_tag_type(parent_code, tag_code, tag_type, &[ttDouble as uint16, ttSRational as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttDouble as uint16, ttSRational as uint16],
+                );
 
                 // C++ parses this tag inline (dng_ifd.cpp tcNoiseProfile):
                 // an even, positive number of doubles, two per plane (scale
@@ -1109,8 +1249,11 @@ impl DngIfd {
                     return Ok(false);
                 }
 
-                let num_planes =
-                    crate::dng_utils::pin_uint32(0, tag_count >> 1, crate::dng_sdk_limits::kMaxColorPlanes);
+                let num_planes = crate::dng_utils::pin_uint32(
+                    0,
+                    tag_count >> 1,
+                    crate::dng_sdk_limits::kMaxColorPlanes,
+                );
 
                 let mut noise_functions = Vec::with_capacity(num_planes as usize);
 
@@ -1160,7 +1303,12 @@ impl DngIfd {
 
             x if x == tcProfileGainTableMap || x == tcProfileGainTableMap2 => {
                 check_main_or_enhanced_ifd(parent_code, tag_code, self.new_sub_file_type);
-                check_tag_type(parent_code, tag_code, tag_type, &[ttUndefined as uint16, ttByte as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttUndefined as uint16, ttByte as uint16],
+                );
 
                 self.profile_gain_table_map_tag_version = if tag_code == tcProfileGainTableMap {
                     1
@@ -1221,7 +1369,12 @@ impl DngIfd {
             }
 
             x if x == tcImageStats => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttUndefined as uint16, ttByte as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttUndefined as uint16, ttByte as uint16],
+                );
                 // C++ (dng_ifd.cpp:3033) parses the stats inline:
                 // fImageStats.Parse (stream);
                 self.image_stats.parse(stream)?;
@@ -1239,13 +1392,23 @@ impl DngIfd {
             }
 
             x if x == tcJXLEffort => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttLong as uint16, ttShort as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttLong as uint16, ttShort as uint16],
+                );
                 check_tag_count(parent_code, tag_code, tag_count, 1, 0);
                 self.jxl_effort = stream.tag_value_int32(tag_type)?;
             }
 
             x if x == tcJXLDecodeSpeed => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttLong as uint16, ttShort as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttLong as uint16, ttShort as uint16],
+                );
                 check_tag_count(parent_code, tag_code, tag_count, 1, 0);
                 self.jxl_decode_speed = stream.tag_value_int32(tag_type)?;
             }
@@ -1368,8 +1531,6 @@ impl DngIfd {
         if self.chroma_blur_radius.not_valid() {
             self.chroma_blur_radius = DngURational::new(0, 0);
         }
-
-
     }
 
     /// `IsValidDNG (shared, parentCode)` — the structural checks.
@@ -1388,7 +1549,10 @@ impl DngIfd {
 
         // Check NewSubFileType.
         if !self.uses_new_sub_file_type {
-            return { let _x = 1; false };
+            return {
+                let _x = 1;
+                false
+            };
         }
 
         match self.new_sub_file_type {
@@ -1424,37 +1588,58 @@ impl DngIfd {
 
         // Check ImageWidth and ImageLength.
         if self.image_width < 1 || self.image_length < 1 {
-            return { let _x = 1; false };
+            return {
+                let _x = 1;
+                false
+            };
         }
 
         if self.image_width > kMaxImageSide || self.image_length > kMaxImageSide {
-            return { let _x = 1; false };
+            return {
+                let _x = 1;
+                false
+            };
         }
 
         // Check PhotometricInterpretation per NewSubFileType.
         if self.new_sub_file_type == sfTransparencyMask || self.new_sub_file_type == sfPreviewMask {
             if self.photometric_interpretation != piTransparencyMask {
-                return { let _x = 1; false };
+                return {
+                    let _x = 1;
+                    false
+                };
             }
         } else if self.new_sub_file_type == sfDepthMap
             || self.new_sub_file_type == sfPreviewDepthMap
         {
             if self.photometric_interpretation != piDepth {
-                return { let _x = 1; false };
+                return {
+                    let _x = 1;
+                    false
+                };
             }
         } else if self.new_sub_file_type == sfSemanticMask {
             if self.photometric_interpretation != piPhotometricMask {
-                return { let _x = 1; false };
+                return {
+                    let _x = 1;
+                    false
+                };
             }
             if self.samples_per_pixel != 1 {
-                return { let _x = 1; false };
+                return {
+                    let _x = 1;
+                    false
+                };
             }
         } else if is_color {
             // PhotometricInterpretation for color images.
             match self.photometric_interpretation {
                 x if x == piCFA => {
                     if !is_main_ifd {
-                        return { let _x = 1; false };
+                        return {
+                            let _x = 1;
+                            false
+                        };
                     }
                 }
                 x if x == piLinearRaw => {}
@@ -1466,20 +1651,28 @@ impl DngIfd {
         match self.photometric_interpretation {
             x if x == piBlackIsZero => {
                 if is_color && is_main_ifd {
-                    return { let _x = 1; false };
+                    return {
+                        let _x = 1;
+                        false
+                    };
                 }
             }
             x if x == piRGB || x == piYCbCr => {}
-            x if x == piCFA
-                && is_monochrome => {
-                    return { let _x = 1; false };
-                }
+            x if x == piCFA && is_monochrome => {
+                return {
+                    let _x = 1;
+                    false
+                };
+            }
             _ => {}
         }
 
         // Gain maps must be output-referred.
         if is_gain_map_ifd && shared.colorimetric_reference == crSceneReferred {
-            return { let _x = 1; false };
+            return {
+                let _x = 1;
+                false
+            };
         }
 
         // Floating point support.
@@ -1488,7 +1681,10 @@ impl DngIfd {
             && self.photometric_interpretation != piLinearRaw
             && self.photometric_interpretation != piTransparencyMask
         {
-            return { let _x = 1; false };
+            return {
+                let _x = 1;
+                false
+            };
         }
 
         // Check SamplesPerPixel and BitsPerSample.
@@ -1505,7 +1701,11 @@ impl DngIfd {
                 min_bits_per_sample = 8;
                 max_bits_per_sample = 32;
             }
-            x if x == piPhotometricMask || x == piTransparencyMask || x == piDepth || x == piGainMap => {
+            x if x == piPhotometricMask
+                || x == piTransparencyMask
+                || x == piDepth
+                || x == piGainMap =>
+            {
                 // Single channel masks/depth.
             }
             _ => {}
@@ -1519,7 +1719,10 @@ impl DngIfd {
         if self.samples_per_pixel < min_samples_per_pixel
             || self.samples_per_pixel > max_samples_per_pixel
         {
-            return { let _x = 1; false };
+            return {
+                let _x = 1;
+                false
+            };
         }
 
         for j in 0..kMaxSamplesPerPixel as usize {
@@ -1527,7 +1730,10 @@ impl DngIfd {
                 if self.bits_per_sample[j] < min_bits_per_sample
                     || self.bits_per_sample[j] > max_bits_per_sample
                 {
-                    return { let _x = 1; false };
+                    return {
+                        let _x = 1;
+                        false
+                    };
                 }
 
                 if is_floating_point
@@ -1535,7 +1741,10 @@ impl DngIfd {
                     && self.bits_per_sample[j] != 24
                     && self.bits_per_sample[j] != 32
                 {
-                    return { let _x = 1; false };
+                    return {
+                        let _x = 1;
+                        false
+                    };
                 }
 
                 if min_bits_per_sample == 8
@@ -1543,14 +1752,23 @@ impl DngIfd {
                     && self.bits_per_sample[j] != 8
                     && self.bits_per_sample[j] != 16
                 {
-                    return { let _x = 1; false };
+                    return {
+                        let _x = 1;
+                        false
+                    };
                 }
 
                 if j > 0 && self.bits_per_sample[j] != self.bits_per_sample[0] {
-                    return { let _x = 1; false };
+                    return {
+                        let _x = 1;
+                        false
+                    };
                 }
             } else if self.bits_per_sample[j] != 0 {
-                return { let _x = 1; false };
+                return {
+                    let _x = 1;
+                    false
+                };
             }
         }
 
@@ -1559,10 +1777,16 @@ impl DngIfd {
             x if x == ccUncompressed || x == ccVc5 => {}
             x if x == ccJPEG => {
                 if self.photometric_interpretation == piRGB {
-                    return { let _x = 1; false };
+                    return {
+                        let _x = 1;
+                        false
+                    };
                 }
                 if self.bits_per_sample[0] > 16 {
-                    return { let _x = 1; false };
+                    return {
+                        let _x = 1;
+                        false
+                    };
                 }
             }
             x if x == ccLossyJPEG => {
@@ -1570,10 +1794,16 @@ impl DngIfd {
                     && self.photometric_interpretation != piPhotometricMask
                     && self.photometric_interpretation != piGainMap
                 {
-                    return { let _x = 1; false };
+                    return {
+                        let _x = 1;
+                        false
+                    };
                 }
                 if self.bits_per_sample[0] != 8 {
-                    return { let _x = 1; false };
+                    return {
+                        let _x = 1;
+                        false
+                    };
                 }
             }
             x if x == ccJXL => {
@@ -1590,10 +1820,16 @@ impl DngIfd {
                 }
                 if is_floating_point {
                     if !(16..=32).contains(&self.bits_per_sample[0]) {
-                        return { let _x = 1; false };
+                        return {
+                            let _x = 1;
+                            false
+                        };
                     }
                 } else if !(8..=16).contains(&self.bits_per_sample[0]) {
-                    return { let _x = 1; false };
+                    return {
+                        let _x = 1;
+                        false
+                    };
                 }
             }
             x if x == ccDeflate => {
@@ -1604,14 +1840,20 @@ impl DngIfd {
             }
             x if x == ccLZW => {
                 if is_floating_point {
-                    return { let _x = 1; false };
+                    return {
+                        let _x = 1;
+                        false
+                    };
                 }
                 if self.predictor != cpNullPredictor
                     && self.predictor != cpHorizontalDifference
                     && self.predictor != cpHorizontalDifferenceX2
                     && self.predictor != cpHorizontalDifferenceX4
                 {
-                    return { let _x = 1; false };
+                    return {
+                        let _x = 1;
+                        false
+                    };
                 }
             }
             _ => return false,
@@ -1619,17 +1861,26 @@ impl DngIfd {
 
         // Check FillOrder.
         if self.fill_order != 1 {
-            return { let _x = 1; false };
+            return {
+                let _x = 1;
+                false
+            };
         }
 
         // Check PlanarConfiguration.
         if self.planar_configuration != pcInterleaved {
-            return { let _x = 1; false };
+            return {
+                let _x = 1;
+                false
+            };
         }
 
         // Check ExtraSamples.
         if self.extra_samples_count != 0 {
-            return { let _x = 1; false };
+            return {
+                let _x = 1;
+                false
+            };
         }
 
         // Check SampleFormat.
@@ -1640,59 +1891,97 @@ impl DngIfd {
                 sfUnsignedInteger
             };
             if self.sample_format[j] != expected {
-                return { let _x = 1; false };
+                return {
+                    let _x = 1;
+                    false
+                };
             }
         }
 
         // Check Orientation.
         if self.orientation > 9 {
-            return { let _x = 1; false };
+            return {
+                let _x = 1;
+                false
+            };
         }
 
         // Check Strips vs. Tiles.
         if !self.uses_strips && !self.uses_tiles {
-            return { let _x = 1; false };
+            return {
+                let _x = 1;
+                false
+            };
         }
         if self.uses_strips && self.uses_tiles {
-            return { let _x = 1; false };
+            return {
+                let _x = 1;
+                false
+            };
         }
 
         // Check tile info.
-        let tiles_wide = safe_uint32_divide_up(self.image_width, self.tile_width.max(1)).unwrap_or(0);
-        let tiles_high = safe_uint32_divide_up(self.image_length, self.tile_length.max(1)).unwrap_or(0);
+        let tiles_wide =
+            safe_uint32_divide_up(self.image_width, self.tile_width.max(1)).unwrap_or(0);
+        let tiles_high =
+            safe_uint32_divide_up(self.image_length, self.tile_length.max(1)).unwrap_or(0);
         let tile_count = tiles_wide * tiles_high;
 
         if self.tile_offsets_count != tile_count {
-            return { let _x = 1; false };
+            return {
+                let _x = 1;
+                false
+            };
         }
         if self.tile_byte_counts_count != tile_count {
-            return { let _x = 1; false };
+            return {
+                let _x = 1;
+                false
+            };
         }
 
         // Check CFA pattern.
         if self.photometric_interpretation == piCFA && !self.is_valid_cfa(shared) {
-            return { let _x = 1; false };
+            return {
+                let _x = 1;
+                false
+            };
         }
 
         // Check ActiveArea.
         if (self.active_area.and_(image_area) != self.active_area) || self.active_area.is_empty() {
-            return { let _x = 1; false };
+            return {
+                let _x = 1;
+                false
+            };
         }
 
         if self.active_area != image_area && shared.dng_backward_version < dngVersion_1_1_0_0 {
-            return { let _x = 1; false };
+            return {
+                let _x = 1;
+                false
+            };
         }
 
         // Check LinearizationTable.
         if self.linearization_table_count != 0 {
             if self.linearization_table_type != ttShort {
-                return { let _x = 1; false };
+                return {
+                    let _x = 1;
+                    false
+                };
             }
             if !(2..=65536).contains(&self.linearization_table_count) {
-                return { let _x = 1; false };
+                return {
+                    let _x = 1;
+                    false
+                };
             }
             if is_floating_point || self.bits_per_sample[0] > 16 {
-                return { let _x = 1; false };
+                return {
+                    let _x = 1;
+                    false
+                };
             }
         }
 
@@ -1702,7 +1991,10 @@ impl DngIfd {
             || self.black_level_repeat_cols < 1
             || self.black_level_repeat_cols > kMaxBlackPattern
         {
-            return { let _x = 1; false };
+            return {
+                let _x = 1;
+                false
+            };
         }
 
         // Check BlackLevel black level repeat pattern count.
@@ -1716,8 +2008,7 @@ impl DngIfd {
             self.black_level_repeat_rows * self.black_level_repeat_cols
         };
 
-        let black_level_count = self.cfa_repeat_pattern_rows
-            * self.cfa_repeat_pattern_cols;
+        let black_level_count = self.cfa_repeat_pattern_rows * self.cfa_repeat_pattern_cols;
 
         let _ = (black_count, black_level_count);
 
@@ -1727,31 +2018,43 @@ impl DngIfd {
                 || self.default_user_crop_l.as_real64() != 0.0
                 || self.default_user_crop_b.as_real64() != 1.0
                 || self.default_user_crop_r.as_real64() != 1.0)
-            {
-                return { let _x = 1; false };
-            }
+        {
+            return {
+                let _x = 1;
+                false
+            };
+        }
 
         // Check RowInterleaveFactor.
         if self.row_interleave_factor != 1 {
-            if self.row_interleave_factor < 1
-                || self.row_interleave_factor > self.image_length
-            {
-                return { let _x = 1; false };
+            if self.row_interleave_factor < 1 || self.row_interleave_factor > self.image_length {
+                return {
+                    let _x = 1;
+                    false
+                };
             }
             if shared.dng_backward_version < dngVersion_1_2_0_0 {
-                return { let _x = 1; false };
+                return {
+                    let _x = 1;
+                    false
+                };
             }
         }
 
         // Check ColumnInterleaveFactor.
         if self.column_interleave_factor != 1 {
-            if self.column_interleave_factor < 1
-                || self.column_interleave_factor > self.image_width
+            if self.column_interleave_factor < 1 || self.column_interleave_factor > self.image_width
             {
-                return { let _x = 1; false };
+                return {
+                    let _x = 1;
+                    false
+                };
             }
             if shared.dng_backward_version < dngVersion_1_7_0_0 {
-                return { let _x = 1; false };
+                return {
+                    let _x = 1;
+                    false
+                };
             }
         }
 
@@ -1762,15 +2065,24 @@ impl DngIfd {
                 || self.sub_tile_block_cols < 1
                 || self.sub_tile_block_cols > self.tile_width
             {
-                return { let _x = 1; false };
+                return {
+                    let _x = 1;
+                    false
+                };
             }
             if !self.tile_length.is_multiple_of(self.sub_tile_block_rows)
                 || !self.tile_width.is_multiple_of(self.sub_tile_block_cols)
             {
-                return { let _x = 1; false };
+                return {
+                    let _x = 1;
+                    false
+                };
             }
             if shared.dng_backward_version < dngVersion_1_2_0_0 {
-                return { let _x = 1; false };
+                return {
+                    let _x = 1;
+                    false
+                };
             }
         }
 
@@ -1926,11 +2238,14 @@ impl DngIfd {
     }
 
     /// `FindTileSize (bytesPerTile, cellH, cellV)`.
-    pub fn find_tile_size(&mut self, bytes_per_tile: uint32, cell_h: uint32, cell_v: uint32) -> DngResult<()> {
-        let bytes_per_sample = safe_uint32_mult2(
-            self.samples_per_pixel,
-            (self.bits_per_sample[0] + 7) >> 3,
-        )?;
+    pub fn find_tile_size(
+        &mut self,
+        bytes_per_tile: uint32,
+        cell_h: uint32,
+        cell_v: uint32,
+    ) -> DngResult<()> {
+        let bytes_per_sample =
+            safe_uint32_mult2(self.samples_per_pixel, (self.bits_per_sample[0] + 7) >> 3)?;
 
         let samples_per_tile = bytes_per_tile / bytes_per_sample.max(1);
 
@@ -1942,7 +2257,9 @@ impl DngIfd {
 
         let across = self.tiles_across();
         if across == 0 {
-            return Err(DngError::Unsupported("Bad number of tiles across in dng_ifd::FindTileSize".to_string()));
+            return Err(DngError::Unsupported(
+                "Bad number of tiles across in dng_ifd::FindTileSize".to_string(),
+            ));
         }
 
         self.tile_width = self.image_width.div_ceil(across);
@@ -1961,7 +2278,9 @@ impl DngIfd {
 
         let down = self.tiles_down();
         if down == 0 {
-            return Err(DngError::Unsupported("Bad number of tiles down in dng_ifd::FindTileSize".to_string()));
+            return Err(DngError::Unsupported(
+                "Bad number of tiles down in dng_ifd::FindTileSize".to_string(),
+            ));
         }
 
         self.tile_length = self.image_length.div_ceil(down);
@@ -1978,10 +2297,8 @@ impl DngIfd {
 
     /// `FindStripSize (bytesPerStrip, cellV)`.
     pub fn find_strip_size(&mut self, bytes_per_strip: uint32, cell_v: uint32) -> DngResult<()> {
-        let bytes_per_sample = safe_uint32_mult2(
-            self.samples_per_pixel,
-            (self.bits_per_sample[0] + 7) >> 3,
-        )?;
+        let bytes_per_sample =
+            safe_uint32_mult2(self.samples_per_pixel, (self.bits_per_sample[0] + 7) >> 3)?;
 
         let samples_per_strip = bytes_per_strip / bytes_per_sample.max(1);
 
@@ -1995,7 +2312,9 @@ impl DngIfd {
 
         let down = self.tiles_down();
         if down == 0 {
-            return Err(DngError::Unsupported("Bad number of tiles down in dng_ifd::FindStripSize".to_string()));
+            return Err(DngError::Unsupported(
+                "Bad number of tiles down in dng_ifd::FindStripSize".to_string(),
+            ));
         }
 
         self.tile_length = self.image_length.div_ceil(down);
@@ -2088,8 +2407,8 @@ type safe_uint32_add_marker = u32;
 mod tests {
     use super::*;
     use crate::dng_host::DngHost;
-    use crate::dng_memory_stream::DngMemoryStream;
     use crate::dng_matrix::DngMatrix;
+    use crate::dng_memory_stream::DngMemoryStream;
 
     fn test_shared() -> DngShared {
         let mut shared = DngShared::new();
@@ -2145,7 +2464,10 @@ mod tests {
         assert_eq!(ifd.default_user_crop_b, DngURational::new(1, 1));
         assert_eq!(ifd.white_level[0], -1.0);
         assert_eq!(ifd.compression_quality, -1);
-        assert_eq!(ifd.orientation_offset, crate::dng_stream::kDNGStreamInvalidOffset);
+        assert_eq!(
+            ifd.orientation_offset,
+            crate::dng_stream::kDNGStreamInvalidOffset
+        );
     }
 
     #[test]
@@ -2242,7 +2564,10 @@ mod tests {
 
         // Other compressions add 25% + 1024.
         ifd.compression = ccLZW;
-        assert_eq!(ifd.max_image_data_byte_count().unwrap(), 20000 + 5000 + 1024);
+        assert_eq!(
+            ifd.max_image_data_byte_count().unwrap(),
+            20000 + 5000 + 1024
+        );
     }
 
     #[test]
@@ -2456,7 +2781,15 @@ mod tests {
         stream.put_uint16(previewColorSpace_sRGB as uint16).unwrap();
         stream.set_read_position(0).unwrap();
         assert!(ifd
-            .parse_tag(&mut host, &mut stream, 0, tcPreviewColorSpace, ttShort, 1, 0)
+            .parse_tag(
+                &mut host,
+                &mut stream,
+                0,
+                tcPreviewColorSpace,
+                ttShort,
+                1,
+                0
+            )
             .unwrap());
         assert_eq!(ifd.preview_info.color_space, previewColorSpace_sRGB);
 
@@ -2467,7 +2800,15 @@ mod tests {
         stream.put_uint32(1).unwrap();
         stream.set_read_position(0).unwrap();
         assert!(ifd
-            .parse_tag(&mut host, &mut stream, 0, tcRawToPreviewGain, ttRational, 1, 0)
+            .parse_tag(
+                &mut host,
+                &mut stream,
+                0,
+                tcRawToPreviewGain,
+                ttRational,
+                1,
+                0
+            )
             .unwrap());
         assert_eq!(ifd.preview_info.raw_to_preview_gain, 2.0);
     }

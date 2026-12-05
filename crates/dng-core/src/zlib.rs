@@ -28,9 +28,7 @@ use std::io::{Read, Write};
 pub fn compress(data: &[uint8], level: i32) -> DngResult<Vec<uint8>> {
     let mut encoder =
         flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::new(clamp_level(level)));
-    encoder
-        .write_all(data)
-        .map_err(|_| memory_full())?;
+    encoder.write_all(data).map_err(|_| memory_full())?;
     encoder.finish().map_err(|_| memory_full())
 }
 
@@ -84,8 +82,10 @@ pub fn uncompress_tolerant(
 
 /// Raw deflate (no zlib header) — windowBits = -15 equivalent.
 pub fn compress_raw(data: &[uint8], level: i32) -> DngResult<Vec<uint8>> {
-    let mut encoder =
-        flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::new(clamp_level(level)));
+    let mut encoder = flate2::write::DeflateEncoder::new(
+        Vec::new(),
+        flate2::Compression::new(clamp_level(level)),
+    );
     encoder.write_all(data).map_err(|_| memory_full())?;
     encoder.finish().map_err(|_| memory_full())
 }
@@ -191,6 +191,9 @@ mod tests {
     fn crc32_known_values() {
         assert_eq!(crc32(b""), 0);
         assert_eq!(crc32(b"123456789"), 0xCBF43926);
-        assert_eq!(crc32(b"The quick brown fox jumps over the lazy dog"), 0x414FA339);
+        assert_eq!(
+            crc32(b"The quick brown fox jumps over the lazy dog"),
+            0x414FA339
+        );
     }
 }

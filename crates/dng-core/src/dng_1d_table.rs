@@ -13,7 +13,7 @@
 use crate::dng_1d_function::Dng1dFunction;
 use crate::dng_errors::{DngError, DngResult};
 use crate::dng_exceptions::bad_format;
-use crate::dng_types::{real32, real64, uint32, uint16};
+use crate::dng_types::{real32, real64, uint16, uint32};
 use crate::dng_utils::{abs_real32, max_real32};
 
 /// Constant denoting minimum size of table.
@@ -35,10 +35,14 @@ impl Dng1dTable {
     /// kMinTableSize.
     pub fn new(count: uint32) -> DngResult<Self> {
         if count < kMinTableSize {
-            return Err(DngError::Unsupported("count must be at least kMinTableSize".to_string()));
+            return Err(DngError::Unsupported(
+                "count must be at least kMinTableSize".to_string(),
+            ));
         }
         if (count & (count - 1)) != 0 {
-            return Err(DngError::Unsupported("count must be power of 2".to_string()));
+            return Err(DngError::Unsupported(
+                "count must be power of 2".to_string(),
+            ));
         }
 
         Ok(Dng1dTable {
@@ -59,11 +63,7 @@ impl Dng1dTable {
     }
 
     /// `Initialize (function, subSample)`.
-    pub fn initialize(
-        &mut self,
-        function: &dyn Dng1dFunction,
-        sub_sample: bool,
-    ) -> DngResult<()> {
+    pub fn initialize(&mut self, function: &dyn Dng1dFunction, sub_sample: bool) -> DngResult<()> {
         self.table = vec![0.0; (self.table_count + 2) as usize];
 
         if sub_sample {
@@ -71,9 +71,7 @@ impl Dng1dTable {
             self.table[self.table_count as usize] = function.evaluate(1.0) as real32;
 
             let max_delta = max_real32(
-                abs_real32(
-                    self.table[self.table_count as usize] - self.table[0],
-                ),
+                abs_real32(self.table[self.table_count as usize] - self.table[0]),
                 1.0,
             ) * (1.0 / 256.0);
 
@@ -113,9 +111,8 @@ impl Dng1dTable {
         if sub_divide {
             let middle = (lower + upper) >> 1;
 
-            self.table[middle as usize] = function
-                .evaluate(middle as real64 * (1.0 / self.table_count as real64))
-                as real32;
+            self.table[middle as usize] =
+                function.evaluate(middle as real64 * (1.0 / self.table_count as real64)) as real32;
 
             if range > 2 {
                 self.sub_divide(function, lower, middle, max_delta);

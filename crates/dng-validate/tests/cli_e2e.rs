@@ -99,6 +99,10 @@ fn cli_validates_renders_and_writes_outputs() {
 }
 
 #[test]
+#[cfg_attr(
+    debug_assertions,
+    ignore = "slow in debug (~8m on 14 large official DNGs); run with `cargo test --release -p dng-validate --test cli_e2e`"
+)]
 fn cli_validates_official_sample_dngs_when_present() {
     let sample_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
         .join("../../vendor/extracted/dng_sdk_1_7_1/sample_files");

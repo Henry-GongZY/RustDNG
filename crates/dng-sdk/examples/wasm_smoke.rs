@@ -3,11 +3,8 @@
 //! (`wasmtime target/.../wasm_smoke.wasm`).
 
 use dng_core::{
-    dng_memory_stream::DngMemoryStream,
-    dng_pixel_buffer::DngPixelBuffer,
-    dng_simple_image::DngSimpleImage,
-    dng_tag_types::ttShort,
-    dng_tag_values::pcInterleaved,
+    dng_memory_stream::DngMemoryStream, dng_pixel_buffer::DngPixelBuffer,
+    dng_simple_image::DngSimpleImage, dng_tag_types::ttShort, dng_tag_values::pcInterleaved,
     DngHost, DngRect,
 };
 use dng_sdk::dng_negative::DngNegative;

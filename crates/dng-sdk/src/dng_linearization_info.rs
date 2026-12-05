@@ -20,18 +20,19 @@
 //   * Tile access uses `DngConstTileBuffer` / `DngDirtyTileBuffer` copies
 //     (dng-core DESIGN.md) instead of C++ borrowed raw pointers.
 
-use dng_core::{
-    max_int32, max_real64, min_int32, min_real64, pin_real32, pin_uint16, round_int32_f64,
-    round_uint32_f64, DngError, DngHost, DngPoint, DngRect, DngResult, DngSRational,
-    DngStream, DngURational, ImageRef, int32, real32, real64, uint32, uint16,
-};
 use dng_core::dng_area_task::DngAreaTask;
 use dng_core::dng_image::{DngConstTileBuffer, DngDirtyTileBuffer};
-use dng_core::dng_sdk_limits::{kMaxBlackPattern, kMaxColorPlanes, kMaxMaskedAreas,
-                               kMaxStage3BlackLevelNormalized};
+use dng_core::dng_sdk_limits::{
+    kMaxBlackPattern, kMaxColorPlanes, kMaxMaskedAreas, kMaxStage3BlackLevelNormalized,
+};
 use dng_core::dng_tag_types::{ttByte, ttFloat, ttLong, ttShort};
 use dng_core::dng_tag_values::{pcInterleaved, sfFloatingPoint};
 use dng_core::dng_utils::{max_uint32, min_uint32};
+use dng_core::{
+    int32, max_int32, max_real64, min_int32, min_real64, pin_real32, pin_uint16, real32, real64,
+    round_int32_f64, round_uint32_f64, uint16, uint32, DngError, DngHost, DngPoint, DngRect,
+    DngResult, DngSRational, DngStream, DngURational, ImageRef,
+};
 
 use crate::dng_info::DngInfo;
 use crate::dng_negative::DngNegative;
@@ -151,9 +152,9 @@ impl DngLinearizePlane {
                 black_2d_f32 = Vec::<real32>::with_capacity(count);
                 for j in 0..black_2d_rows {
                     for k in 0..black_2d_cols {
-                        let mut x =
-                            info.black_level[j as usize][(k % info.black_level_repeat_cols) as usize]
-                                [plane as usize];
+                        let mut x = info.black_level[j as usize]
+                            [(k % info.black_level_repeat_cols) as usize]
+                            [plane as usize];
 
                         if let Some(delta_h) = &info.black_delta_h {
                             x += delta_h[k as usize];
@@ -168,9 +169,9 @@ impl DngLinearizePlane {
                 black_2d_i32 = Vec::<int32>::with_capacity(count);
                 for j in 0..black_2d_rows {
                     for k in 0..black_2d_cols {
-                        let mut x =
-                            info.black_level[j as usize][(k % info.black_level_repeat_cols) as usize]
-                                [plane as usize];
+                        let mut x = info.black_level[j as usize]
+                            [(k % info.black_level_repeat_cols) as usize]
+                            [plane as usize];
 
                         if let Some(delta_h) = &info.black_delta_h {
                             x += delta_h[k as usize];
@@ -178,8 +179,7 @@ impl DngLinearizePlane {
 
                         x *= scale;
 
-                        let x =
-                            x * (((0x0FFFFu32 - u32::from(dst_black_level)) * 256) as real64);
+                        let x = x * (((0x0FFFFu32 - u32::from(dst_black_level)) * 256) as real64);
 
                         black_2d_i32.push(round_int32_f64(x));
                     }
@@ -212,8 +212,8 @@ impl DngLinearizePlane {
                     let mut x = 0.0;
 
                     if black_2d_rows == 0 {
-                        x = info.black_level
-                            [(j % info.black_level_repeat_rows) as usize][0][plane as usize];
+                        x = info.black_level[(j % info.black_level_repeat_rows) as usize][0]
+                            [plane as usize];
                     }
 
                     if let Some(delta_v) = &info.black_delta_v {
@@ -237,8 +237,8 @@ impl DngLinearizePlane {
                     let mut x = 0.0;
 
                     if black_2d_rows == 0 {
-                        x = info.black_level
-                            [(j % info.black_level_repeat_rows) as usize][0][plane as usize];
+                        x = info.black_level[(j % info.black_level_repeat_rows) as usize][0]
+                            [plane as usize];
                     }
 
                     if let Some(delta_v) = &info.black_delta_v {
@@ -249,8 +249,7 @@ impl DngLinearizePlane {
 
                     x *= scale;
 
-                    let x =
-                        x * (((0x0FFFFu32 - u32::from(dst_black_level)) * 256) as real64);
+                    let x = x * (((0x0FFFFu32 - u32::from(dst_black_level)) * 256) as real64);
 
                     v.push(round_int32_f64(x));
                 }
@@ -313,8 +312,7 @@ impl DngLinearizePlane {
                         // Store output value in table.
 
                         v[j as usize] = pin_uint16(round_int32_f64(
-                            y * ((0x0FFFF - dst_black_level) as real64)
-                                + dst_black_level as real64,
+                            y * ((0x0FFFF - dst_black_level) as real64) + dst_black_level as real64,
                         ));
                     }
                     scale_buffer_u16 = v;
@@ -420,14 +418,18 @@ impl DngLinearizePlane {
     }
 
     /// `Process (srcTile)`.
-    fn process(&self, src_image: &ImageRef, dst_image: &ImageRef, src_tile: DngRect) -> DngResult<()> {
+    fn process(
+        &self,
+        src_image: &ImageRef,
+        dst_image: &ImageRef,
+        src_tile: DngRect,
+    ) -> DngResult<()> {
         // Process tile.
 
         let dst_tile = src_tile.sub_offset(DngPoint::new(self.active_area.t, self.active_area.l));
 
         let src_buffer = DngConstTileBuffer::new(&*src_image.read().unwrap(), src_tile)?;
-        let mut dst_buffer =
-            DngDirtyTileBuffer::new(&*dst_image.read().unwrap(), dst_tile)?;
+        let mut dst_buffer = DngDirtyTileBuffer::new(&*dst_image.read().unwrap(), dst_tile)?;
 
         let count = src_tile.w() as usize;
 
@@ -448,14 +450,12 @@ impl DngLinearizePlane {
                 let s_step = src_buffer.buffer.col_step;
                 let d_step = dst_buffer.buffer.col_step;
 
-                let src_idx0 =
-                    src_buffer
-                        .buffer
-                        .pixel_element_index_public(src_row, src_tile.l, self.plane)?;
-                let dst_idx0 =
-                    dst_buffer
-                        .buffer
-                        .pixel_element_index_public(dst_row, dst_col, self.plane)?;
+                let src_idx0 = src_buffer
+                    .buffer
+                    .pixel_element_index_public(src_row, src_tile.l, self.plane)?;
+                let dst_idx0 = dst_buffer
+                    .buffer
+                    .pixel_element_index_public(dst_row, dst_col, self.plane)?;
 
                 let src = src_buffer.buffer.as_f32_slice().unwrap();
                 let dst = dst_buffer.buffer.as_f32_slice_mut().unwrap();
@@ -516,14 +516,12 @@ impl DngLinearizePlane {
                 let s_step = src_buffer.buffer.col_step;
                 let d_step = dst_buffer.buffer.col_step;
 
-                let src_idx0 =
-                    src_buffer
-                        .buffer
-                        .pixel_element_index_public(src_row, src_tile.l, self.plane)?;
-                let dst_idx0 =
-                    dst_buffer
-                        .buffer
-                        .pixel_element_index_public(dst_row, dst_col, self.plane)?;
+                let src_idx0 = src_buffer
+                    .buffer
+                    .pixel_element_index_public(src_row, src_tile.l, self.plane)?;
+                let dst_idx0 = dst_buffer
+                    .buffer
+                    .pixel_element_index_public(dst_row, dst_col, self.plane)?;
 
                 if self.dst_pixel_type == ttShort {
                     let lut = &self.scale_buffer_u16;
@@ -599,14 +597,12 @@ impl DngLinearizePlane {
                 let s_step = src_buffer.buffer.col_step;
                 let d_step = dst_buffer.buffer.col_step;
 
-                let src_idx0 =
-                    src_buffer
-                        .buffer
-                        .pixel_element_index_public(src_row, src_tile.l, self.plane)?;
-                let dst_idx0 =
-                    dst_buffer
-                        .buffer
-                        .pixel_element_index_public(dst_row, dst_col, self.plane)?;
+                let src_idx0 = src_buffer
+                    .buffer
+                    .pixel_element_index_public(src_row, src_tile.l, self.plane)?;
+                let dst_idx0 = dst_buffer
+                    .buffer
+                    .pixel_element_index_public(dst_row, dst_col, self.plane)?;
 
                 let dst = dst_buffer.buffer.as_u16_slice_mut().unwrap();
 
@@ -679,14 +675,12 @@ impl DngLinearizePlane {
                 let s_step = src_buffer.buffer.col_step;
                 let d_step = dst_buffer.buffer.col_step;
 
-                let src_idx0 =
-                    src_buffer
-                        .buffer
-                        .pixel_element_index_public(src_row, src_tile.l, self.plane)?;
-                let dst_idx0 =
-                    dst_buffer
-                        .buffer
-                        .pixel_element_index_public(dst_row, dst_col, self.plane)?;
+                let src_idx0 = src_buffer
+                    .buffer
+                    .pixel_element_index_public(src_row, src_tile.l, self.plane)?;
+                let dst_idx0 = dst_buffer
+                    .buffer
+                    .pixel_element_index_public(dst_row, dst_col, self.plane)?;
 
                 // Case 1: uint8/uint16 -> real32
 
@@ -999,7 +993,9 @@ impl DngLinearizationInfo {
         for j in 0..self.black_level_repeat_rows as usize {
             for k in 0..self.black_level_repeat_cols as usize {
                 for n in 0..kMaxColorPlanes as usize {
-                    self.black_level[j][k][n] = self.black_level(j as uint32, k as uint32, n as uint32).as_real64();
+                    self.black_level[j][k][n] = self
+                        .black_level(j as uint32, k as uint32, n as uint32)
+                        .as_real64();
                 }
             }
         }
@@ -1077,16 +1073,14 @@ impl DngLinearizationInfo {
         self.black_level_repeat_rows = raw_ifd.black_level_repeat_rows;
         self.black_level_repeat_cols = raw_ifd.black_level_repeat_cols;
 
-        if !(self.black_level_repeat_rows >= 1
-            && self.black_level_repeat_rows <= kMaxBlackPattern)
+        if !(self.black_level_repeat_rows >= 1 && self.black_level_repeat_rows <= kMaxBlackPattern)
         {
             return Err(DngError::Unsupported(
                 "Invalid fBlackLevelRepeatRows".to_string(),
             ));
         }
 
-        if !(self.black_level_repeat_cols >= 1
-            && self.black_level_repeat_cols <= kMaxBlackPattern)
+        if !(self.black_level_repeat_cols >= 1 && self.black_level_repeat_cols <= kMaxBlackPattern)
         {
             return Err(DngError::Unsupported(
                 "Invalid fBlackLevelRepeatCols".to_string(),
@@ -1323,7 +1317,6 @@ impl DngLinearizationInfo {
     }
 }
 
-
 #[allow(unused)]
 fn unused_helpers() {
     let _ = (max_int32, min_int32, sfFloatingPoint, pcInterleaved, ttByte);
@@ -1445,7 +1438,8 @@ mod tests {
             img.do_put(&buf).unwrap();
         }
 
-        info.linearize(&mut host, &mut negative, &src, &dst).unwrap();
+        info.linearize(&mut host, &mut negative, &src, &dst)
+            .unwrap();
 
         // Check a few destination pixels: value 0..16 maps to itself
         // (black level 0, white level 65535 => scale 1/65535 then
@@ -1505,7 +1499,8 @@ mod tests {
             img.do_put(&buf).unwrap();
         }
 
-        info.linearize(&mut host, &mut negative, &src, &dst).unwrap();
+        info.linearize(&mut host, &mut negative, &src, &dst)
+            .unwrap();
 
         let img = dst.write().unwrap();
         let area = img.bounds();

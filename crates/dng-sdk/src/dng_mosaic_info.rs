@@ -21,12 +21,6 @@
 //   * `fOffsets/fWeights16/fWeights32` pointer tables in C++ point into the
 //     kernel arrays; the port passes kernel slices directly.
 
-use dng_core::{
-    max_int32, max_uint32, min_int32, min_uint32, round_int32_f64, round_uint32_f64,
-    DngHost, DngMatrix3by3, DngPoint, DngRect, DngResult, DngStream, ImageRef,
-    int32, real32, real64, uint32, uint8, uint16,
-};
-use dng_core::dng_utils::abs_int32;
 use dng_core::dng_area_task::{DngAreaTask, DngFilterTaskBase};
 use dng_core::dng_bottlenecks::{bilinear_row16, bilinear_row32};
 use dng_core::dng_image::EdgeOption;
@@ -35,6 +29,12 @@ use dng_core::dng_sdk_limits::{kMaxCFAPattern, kMaxColorPlanes};
 use dng_core::dng_tag_types::{ttFloat, ttShort};
 use dng_core::dng_tag_values::{pcInterleaved, pcRowInterleaved, piCFA};
 use dng_core::dng_tile_iterator::DngTileIterator;
+use dng_core::dng_utils::abs_int32;
+use dng_core::{
+    int32, max_int32, max_uint32, min_int32, min_uint32, real32, real64, round_int32_f64,
+    round_uint32_f64, uint16, uint32, uint8, DngHost, DngMatrix3by3, DngPoint, DngRect, DngResult,
+    DngStream, ImageRef,
+};
 
 use crate::dng_info::DngInfo;
 use crate::dng_negative::DngNegative;
@@ -103,7 +103,14 @@ impl DngBilinearKernel {
     }
 
     /// `Finalize (scale, patRow, patCol, rowStep, colStep)`.
-    fn finalize(&mut self, scale: DngPoint, pat_row: uint32, pat_col: uint32, row_step: int32, col_step: int32) {
+    fn finalize(
+        &mut self,
+        scale: DngPoint,
+        pat_row: uint32,
+        pat_col: uint32,
+        row_step: int32,
+        col_step: int32,
+    ) {
         // Adjust deltas to compensate for interpolation upscaling.
 
         for j in 0..self.count as usize {
@@ -228,7 +235,13 @@ impl DngBilinearPattern {
     }
 
     /// `Calculate (info, dstPlane, rowStep, colStep)`.
-    fn calculate(&mut self, info: &DngMosaicInfo, dst_plane: uint32, row_step: int32, col_step: int32) -> DngResult<()> {
+    fn calculate(
+        &mut self,
+        info: &DngMosaicInfo,
+        dst_plane: uint32,
+        row_step: int32,
+        col_step: int32,
+    ) -> DngResult<()> {
         // Find destination pattern size.
 
         self.scale = info.full_scale();
@@ -269,7 +282,6 @@ impl DngBilinearPattern {
             // Note that when the descriptions of the staggered patterns refer
             // to even rows or columns, this means the second, fourth, etc.
             // (i.e., using one-based numbering).
-
             2 => {
                 // Staggered layout A: even (1-based) columns are offset down
                 // by 1/2 row
@@ -356,8 +368,7 @@ impl DngBilinearPattern {
                             let row = (((j as uint32) >> 1) & !1) + min_uint32(jj, 1);
                             let col = (((k as uint32) >> 1) & !1) + min_uint32(kk, 1);
 
-                            map[j][k] =
-                                info.cfa_pattern[row as usize][col as usize] == plane_color;
+                            map[j][k] = info.cfa_pattern[row as usize][col as usize] == plane_color;
                         }
                     }
                 }
@@ -398,13 +409,11 @@ impl DngBilinearPattern {
         let pat_rows_snapshot = self.pat_rows;
         let pat_cols_snapshot = self.pat_cols;
 
-        let delta_row = |row: uint32, delta: int32| -> uint32 {
-            delta_row_of(pat_rows_snapshot, row, delta)
-        };
+        let delta_row =
+            |row: uint32, delta: int32| -> uint32 { delta_row_of(pat_rows_snapshot, row, delta) };
 
-        let delta_col = |col: uint32, delta: int32| -> uint32 {
-            delta_col_of(pat_cols_snapshot, col, delta)
-        };
+        let delta_col =
+            |col: uint32, delta: int32| -> uint32 { delta_col_of(pat_cols_snapshot, col, delta) };
 
         let mut pat_row = 0u32;
 
@@ -579,15 +588,9 @@ impl DngBilinearPattern {
                     dh2 += 1;
                 }
 
-                kernel.add(
-                    DngPoint::new(dv1, dh1),
-                    Self::linear_weight1(dh1, dh2) * w1,
-                );
+                kernel.add(DngPoint::new(dv1, dh1), Self::linear_weight1(dh1, dh2) * w1);
 
-                kernel.add(
-                    DngPoint::new(dv1, dh2),
-                    Self::linear_weight2(dh1, dh2) * w1,
-                );
+                kernel.add(DngPoint::new(dv1, dh2), Self::linear_weight2(dh1, dh2) * w1);
 
                 dh1 = 0;
                 dh2 = 0;
@@ -600,15 +603,9 @@ impl DngBilinearPattern {
                     dh2 += 1;
                 }
 
-                kernel.add(
-                    DngPoint::new(dv2, dh1),
-                    Self::linear_weight1(dh1, dh2) * w2,
-                );
+                kernel.add(DngPoint::new(dv2, dh1), Self::linear_weight1(dh1, dh2) * w2);
 
-                kernel.add(
-                    DngPoint::new(dv2, dh2),
-                    Self::linear_weight2(dh1, dh2) * w2,
-                );
+                kernel.add(DngPoint::new(dv2, dh2), Self::linear_weight2(dh1, dh2) * w2);
 
                 dh1 = 0;
                 dh2 = 0;
@@ -638,15 +635,9 @@ impl DngBilinearPattern {
                     dv2 += 1;
                 }
 
-                kernel.add(
-                    DngPoint::new(dv1, dh1),
-                    Self::linear_weight1(dv1, dv2) * w1,
-                );
+                kernel.add(DngPoint::new(dv1, dh1), Self::linear_weight1(dv1, dv2) * w1);
 
-                kernel.add(
-                    DngPoint::new(dv2, dh1),
-                    Self::linear_weight2(dv1, dv2) * w1,
-                );
+                kernel.add(DngPoint::new(dv2, dh1), Self::linear_weight2(dv1, dv2) * w1);
 
                 dv1 = 0;
                 dv2 = 0;
@@ -659,15 +650,9 @@ impl DngBilinearPattern {
                     dv2 += 1;
                 }
 
-                kernel.add(
-                    DngPoint::new(dv1, dh2),
-                    Self::linear_weight1(dv1, dv2) * w2,
-                );
+                kernel.add(DngPoint::new(dv1, dh2), Self::linear_weight1(dv1, dv2) * w2);
 
-                kernel.add(
-                    DngPoint::new(dv2, dh2),
-                    Self::linear_weight2(dv1, dv2) * w2,
-                );
+                kernel.add(DngPoint::new(dv2, dh2), Self::linear_weight2(dv1, dv2) * w2);
 
                 pat_col += temp_scale.h as uint32;
             }
@@ -750,7 +735,11 @@ impl DngBilinearInterpolator {
     }
 
     /// `Interpolate (srcBuffer, dstBuffer)`.
-    fn interpolate(&self, src_buffer: &DngPixelBuffer, dst_buffer: &mut DngPixelBuffer) -> DngResult<()> {
+    fn interpolate(
+        &self,
+        src_buffer: &DngPixelBuffer,
+        dst_buffer: &mut DngPixelBuffer,
+    ) -> DngResult<()> {
         let pat_cols = self.pattern[0].pat_cols;
         let pat_rows = self.pattern[0].pat_rows;
 
@@ -774,7 +763,8 @@ impl DngBilinearInterpolator {
                 src_buffer.pixel_element_index_public(src_row, src_col, src_buffer.plane)?;
 
             for dst_plane in 0..dst_buffer.planes {
-                let dst_base = dst_buffer.pixel_element_index_public(dst_row, dst_col, dst_plane)?;
+                let dst_base =
+                    dst_buffer.pixel_element_index_public(dst_row, dst_col, dst_plane)?;
 
                 let pat = &self.pattern[dst_plane as usize];
 
@@ -964,7 +954,9 @@ impl DngFastInterpolator {
 
         for dst_row in dst_area.t..dst_area.b {
             let mut s_row_index = src_base0
-                + ((dst_row - dst_area.t) as usize) * (cell_rows as usize) * (src_row_step as usize);
+                + ((dst_row - dst_area.t) as usize)
+                    * (cell_rows as usize)
+                    * (src_row_step as usize);
 
             let mut d_index =
                 dst_base0 + ((dst_row - dst_area.t) as usize) * (dst_buffer.row_step as usize);
@@ -986,8 +978,7 @@ impl DngFastInterpolator {
                     src_col_phase2 = src_col_phase1;
 
                     for cell_col in 0..cell_cols {
-                        let color = self.filter_color[filter_row_index]
-                            [(src_col_phase2) as usize];
+                        let color = self.filter_color[filter_row_index][(src_col_phase2) as usize];
 
                         src_col_phase2 += 1;
                         if src_col_phase2 == pat_cols {
@@ -1067,7 +1058,9 @@ impl DngAreaTask for DngFastInterpolator {
         // Mirror C++ dng_filter_task::Process with per-tile buffers.
 
         let tile_size = {
-            let src_tile = self.base.src_tile_size(DngPoint::new(area.w() as int32, area.h() as int32));
+            let src_tile = self
+                .base
+                .src_tile_size(DngPoint::new(area.w() as int32, area.h() as int32));
             src_tile
         };
 
@@ -1077,7 +1070,11 @@ impl DngAreaTask for DngFastInterpolator {
             self.base.src_planes,
             self.base.src_pixel_type,
             pcRowInterleaved,
-            DngPixelBuffer::allocate_data_simd(src_area, self.base.src_planes, self.base.src_pixel_type)?,
+            DngPixelBuffer::allocate_data_simd(
+                src_area,
+                self.base.src_planes,
+                self.base.src_pixel_type,
+            )?,
         )?;
 
         {
@@ -1097,7 +1094,11 @@ impl DngAreaTask for DngFastInterpolator {
             self.base.dst_planes,
             self.base.dst_pixel_type,
             pcRowInterleaved,
-            DngPixelBuffer::allocate_data_simd(area, self.base.dst_planes, self.base.dst_pixel_type)?,
+            DngPixelBuffer::allocate_data_simd(
+                area,
+                self.base.dst_planes,
+                self.base.dst_pixel_type,
+            )?,
         )?;
 
         let _ = tile_size;
@@ -1190,14 +1191,12 @@ impl DngMosaicInfo {
         );
 
         debug_assert!(
-            self.cfa_pattern_size.v >= 1
-                && self.cfa_pattern_size.v <= kMaxCFAPattern as int32,
+            self.cfa_pattern_size.v >= 1 && self.cfa_pattern_size.v <= kMaxCFAPattern as int32,
             "Invalid fCFAPatternSize.v"
         );
 
         debug_assert!(
-            self.cfa_pattern_size.h >= 1
-                && self.cfa_pattern_size.h <= kMaxCFAPattern as int32,
+            self.cfa_pattern_size.h >= 1 && self.cfa_pattern_size.h <= kMaxCFAPattern as int32,
             "Invalid fCFAPatternSize.h"
         );
 
@@ -1242,8 +1241,8 @@ impl DngMosaicInfo {
 
         // Pixel aspect ratio.
 
-        self.aspect_ratio = negative.default_scale_h().as_real64()
-            / negative.default_scale_v().as_real64();
+        self.aspect_ratio =
+            negative.default_scale_h().as_real64() / negative.default_scale_v().as_real64();
     }
 
     /// `IsColorFilterArray ()`.
@@ -1500,10 +1499,7 @@ impl DngMosaicInfo {
         if down_scale == DngPoint::new(1, 1) {
             let scale = self.full_scale();
 
-            return DngPoint::new(
-                self.src_size.h * scale.h,
-                self.src_size.v * scale.v,
-            );
+            return DngPoint::new(self.src_size.h * scale.h, self.src_size.v * scale.v);
         }
 
         const K_MAX_DOWN_SCALE: int32 = 64;
@@ -1513,14 +1509,8 @@ impl DngMosaicInfo {
         }
 
         DngPoint::new(
-            max_int32(
-                1,
-                (self.src_size.h + (down_scale.h >> 1)) / down_scale.h,
-            ),
-            max_int32(
-                1,
-                (self.src_size.v + (down_scale.v >> 1)) / down_scale.v,
-            ),
+            max_int32(1, (self.src_size.h + (down_scale.h >> 1)) / down_scale.h),
+            max_int32(1, (self.src_size.v + (down_scale.v >> 1)) / down_scale.v),
         )
     }
 
@@ -1595,11 +1585,8 @@ impl DngMosaicInfo {
 
         // Create interpolator.
 
-        let interpolator = DngBilinearInterpolator::new(
-            self,
-            src_buffer.row_step,
-            src_buffer.col_step,
-        )?;
+        let interpolator =
+            DngBilinearInterpolator::new(self, src_buffer.row_step, src_buffer.col_step)?;
 
         // Iterate over destination tiles.
 
@@ -1673,8 +1660,13 @@ impl DngMosaicInfo {
     ) -> DngResult<()> {
         // Create fast interpolator task.
 
-        let mut interpolator =
-            DngFastInterpolator::new(self, src_image.clone(), dst_image.clone(), down_scale, src_plane);
+        let mut interpolator = DngFastInterpolator::new(
+            self,
+            src_image.clone(),
+            dst_image.clone(),
+            down_scale,
+            src_plane,
+        );
 
         // Find area to process.
 

@@ -15,18 +15,18 @@
 //! These are `dng_filter_opcode` subclasses (Agent A's opcode layer); the
 //! module compiles once integration declares all opcode modules in lib.rs.
 
+use crate::dng_opcodes::{dngOpcode_FixBadPixelsConstant, dngOpcode_FixBadPixelsList};
 use dng_core::dng_exceptions::bad_format;
+use dng_core::dng_host::DngHost;
+use dng_core::dng_image::ImageRef;
 use dng_core::dng_pixel_buffer::DngPixelBuffer;
 use dng_core::dng_point::DngPoint;
+use dng_core::dng_rect::transpose_rect;
 use dng_core::dng_rect::DngRect;
 use dng_core::dng_stream::DngStream;
 use dng_core::dng_tag_types::ttShort;
 use dng_core::dng_tag_values::dngVersion_1_3_0_0;
-use crate::dng_opcodes::{dngOpcode_FixBadPixelsConstant, dngOpcode_FixBadPixelsList};
-use dng_core::dng_types::{int32, uint32, uint16};
-use dng_core::dng_host::DngHost;
-use dng_core::dng_image::ImageRef;
-use dng_core::dng_rect::transpose_rect;
+use dng_core::dng_types::{int32, uint16, uint32};
 use dng_core::dng_utils::{abs_int32, max_uint32, min_uint32, pin_int32, pin_uint32};
 use dng_core::DngResult;
 
@@ -99,11 +99,10 @@ impl DngBadPixelList {
 
     /// `Sort ()` — sort points/rects top-to-bottom, left-to-right.
     pub fn sort(&mut self) {
-        self.bad_points.sort_by(|a, b| {
-            (a.v, a.h).cmp(&(b.v, b.h))
-        });
+        self.bad_points.sort_by(|a, b| (a.v, a.h).cmp(&(b.v, b.h)));
 
-        self.bad_rects.sort_by(|a, b| (a.t, a.l, a.b, a.r).cmp(&(b.t, b.l, b.b, b.r)));
+        self.bad_rects
+            .sort_by(|a, b| (a.t, a.l, a.b, a.r).cmp(&(b.t, b.l, b.b, b.r)));
     }
 
     /// `IsPointIsolated (index, radius)`.
@@ -258,7 +257,14 @@ fn is_green(row: int32, col: int32, bayer_phase: uint32) -> bool {
 /// Offset-based u16 access on a pixel buffer, mirroring the C++ pointer
 /// arithmetic `sPtr[offset]` (offsets in samples, not pixels).
 #[inline]
-fn pixel_offset_u16(buffer: &DngPixelBuffer, row: int32, col: int32, plane: uint32, off_v: int32, off_h: int32) -> DngResult<uint16> {
+fn pixel_offset_u16(
+    buffer: &DngPixelBuffer,
+    row: int32,
+    col: int32,
+    plane: uint32,
+    off_v: int32,
+    off_h: int32,
+) -> DngResult<uint16> {
     buffer.const_pixel_u16(row + off_v, col + off_h, plane)
 }
 
@@ -296,11 +302,7 @@ impl DngOpcodeFixBadPixelsConstant {
     /// `dng_opcode_FixBadPixelsConstant (constant, bayerPhase)`.
     pub fn new(constant: uint32, bayer_phase: uint32) -> Self {
         DngOpcodeFixBadPixelsConstant {
-            base: DngOpcodeBase::new(
-                dngOpcode_FixBadPixelsConstant,
-                dngVersion_1_3_0_0,
-                0,
-            ),
+            base: DngOpcodeBase::new(dngOpcode_FixBadPixelsConstant, dngVersion_1_3_0_0, 0),
             constant,
             bayer_phase,
         }
@@ -392,24 +394,16 @@ impl DngOpcodeFixBadPixelsConstant {
                     for (dv, dh) in neighbors {
                         // C++ pointer offsets: v offset in rows, h offset in
                         // samples.
-                        let neighbor = if (dv < 0 && dst_row + dv < 0)
-                            || (dh < 0 && dst_col + dh < 0)
-                        {
-                            // Out-of-range read in C++ would be UB; the
-                            // SrcArea padding guarantees this does not
-                            // happen for valid tiles. Skip defensively.
-                            bad_pixel
-                        } else {
-                            pixel_offset_u16(
-                                src_buffer,
-                                dst_row,
-                                dst_col,
-                                0,
-                                dv,
-                                dh,
-                            )
-                            .unwrap_or(bad_pixel)
-                        };
+                        let neighbor =
+                            if (dv < 0 && dst_row + dv < 0) || (dh < 0 && dst_col + dh < 0) {
+                                // Out-of-range read in C++ would be UB; the
+                                // SrcArea padding guarantees this does not
+                                // happen for valid tiles. Skip defensively.
+                                bad_pixel
+                            } else {
+                                pixel_offset_u16(src_buffer, dst_row, dst_col, 0, dv, dh)
+                                    .unwrap_or(bad_pixel)
+                            };
 
                         if neighbor != bad_pixel {
                             count += 1;
@@ -620,7 +614,11 @@ impl DngOpcodeFixBadPixelsList {
 
     /// `FixIsolatedPixel (buffer, badPoint)`.
     #[allow(clippy::eq_op)]
-    fn fix_isolated_pixel(&self, buffer: &mut DngPixelBuffer, bad_point: &DngPoint) -> DngResult<()> {
+    fn fix_isolated_pixel(
+        &self,
+        buffer: &mut DngPixelBuffer,
+        bad_point: &DngPoint,
+    ) -> DngResult<()> {
         let (v, h) = (bad_point.v, bad_point.h);
         let p = |dv: int32, dh: int32| -> DngResult<int32> {
             Ok(pixel_offset_u16(buffer, v, h, 0, dv, dh)? as int32)
@@ -830,7 +828,8 @@ impl DngOpcodeFixBadPixelsList {
                 let pt = DngPoint::new(bad_point.v + dv, bad_point.h + dh);
 
                 if self.list.is_point_valid(&pt, image_bounds, point_index) {
-                    total += pixel_offset_u16(buffer, bad_point.v, bad_point.h, 0, dv, dh)? as uint32;
+                    total +=
+                        pixel_offset_u16(buffer, bad_point.v, bad_point.h, 0, dv, dh)? as uint32;
                     count += 1;
                 }
             }
@@ -838,7 +837,15 @@ impl DngOpcodeFixBadPixelsList {
             if count != 0 {
                 let estimate = (total + (count >> 1)) / count;
 
-                set_pixel_offset_u16(buffer, bad_point.v, bad_point.h, 0, 0, 0, estimate as uint16)?;
+                set_pixel_offset_u16(
+                    buffer,
+                    bad_point.v,
+                    bad_point.h,
+                    0,
+                    0,
+                    0,
+                    estimate as uint16,
+                )?;
 
                 return Ok(());
             }
@@ -943,8 +950,7 @@ impl DngOpcodeFixBadPixelsList {
                 // estimated green values for the difference between the two
                 // types of green pixels when estimating across green types.
 
-                let split = ((g22 + g62 + g26 + g66) * 4
-                    + (g42 + g46) * 8
+                let split = ((g22 + g62 + g26 + g66) * 4 + (g42 + g46) * 8
                     - (g11 + g13 + g15 + g17)
                     - (g31 + g33 + g35 + g37) * 3
                     - (g51 + g53 + g55 + g57) * 3
@@ -1013,10 +1019,14 @@ impl DngOpcodeFixBadPixelsList {
                         + abs_int32(b25 - b83),
                 ];
 
-                lower = min_uint32(min_uint32(g33 as uint32, g35 as uint32),
-                                   min_uint32(g53 as uint32, g55 as uint32));
-                upper = max_uint32(max_uint32(g33 as uint32, g35 as uint32),
-                                   max_uint32(g53 as uint32, g55 as uint32));
+                lower = min_uint32(
+                    min_uint32(g33 as uint32, g35 as uint32),
+                    min_uint32(g53 as uint32, g55 as uint32),
+                );
+                upper = max_uint32(
+                    max_uint32(g33 as uint32, g35 as uint32),
+                    max_uint32(g53 as uint32, g55 as uint32),
+                );
 
                 lower = pin_int32(0, lower as int32 + split, 65535) as uint32;
                 upper = pin_int32(0, upper as int32 + split, 65535) as uint32;
@@ -1190,14 +1200,86 @@ impl DngOpcodeFixBadPixelsList {
         const K_SET_SIZE: usize = 8;
 
         static K_OFFSET: [[(int32, int32); K_SET_SIZE]; K_NUM_SETS] = [
-            [(-1, 1), (-1, -1), (1, -1), (1, 1), (0, 0), (0, 0), (0, 0), (0, 0)],
-            [(-2, 0), (2, 0), (0, -2), (0, 2), (0, 0), (0, 0), (0, 0), (0, 0)],
-            [(-2, -2), (-2, 2), (2, -2), (2, 2), (0, 0), (0, 0), (0, 0), (0, 0)],
-            [(-1, -3), (-3, -1), (1, -3), (3, -1), (-1, 3), (-3, 1), (1, 3), (3, 1)],
-            [(-4, 0), (4, 0), (0, -4), (0, 4), (0, 0), (0, 0), (0, 0), (0, 0)],
-            [(-3, -3), (-3, 3), (3, -3), (3, 3), (0, 0), (0, 0), (0, 0), (0, 0)],
-            [(-2, -4), (-2, 4), (2, -4), (2, 4), (-4, -2), (-4, 2), (4, -2), (4, 2)],
-            [(-4, -4), (-4, 4), (4, -4), (4, 4), (0, 0), (0, 0), (0, 0), (0, 0)],
+            [
+                (-1, 1),
+                (-1, -1),
+                (1, -1),
+                (1, 1),
+                (0, 0),
+                (0, 0),
+                (0, 0),
+                (0, 0),
+            ],
+            [
+                (-2, 0),
+                (2, 0),
+                (0, -2),
+                (0, 2),
+                (0, 0),
+                (0, 0),
+                (0, 0),
+                (0, 0),
+            ],
+            [
+                (-2, -2),
+                (-2, 2),
+                (2, -2),
+                (2, 2),
+                (0, 0),
+                (0, 0),
+                (0, 0),
+                (0, 0),
+            ],
+            [
+                (-1, -3),
+                (-3, -1),
+                (1, -3),
+                (3, -1),
+                (-1, 3),
+                (-3, 1),
+                (1, 3),
+                (3, 1),
+            ],
+            [
+                (-4, 0),
+                (4, 0),
+                (0, -4),
+                (0, 4),
+                (0, 0),
+                (0, 0),
+                (0, 0),
+                (0, 0),
+            ],
+            [
+                (-3, -3),
+                (-3, 3),
+                (3, -3),
+                (3, 3),
+                (0, 0),
+                (0, 0),
+                (0, 0),
+                (0, 0),
+            ],
+            [
+                (-2, -4),
+                (-2, 4),
+                (2, -4),
+                (2, 4),
+                (-4, -2),
+                (-4, 2),
+                (4, -2),
+                (4, 2),
+            ],
+            [
+                (-4, -4),
+                (-4, 4),
+                (4, -4),
+                (4, 4),
+                (0, 0),
+                (0, 0),
+                (0, 0),
+                (0, 0),
+            ],
         ];
 
         let mut did_fail = false;
@@ -1229,7 +1311,10 @@ impl DngOpcodeFixBadPixelsList {
 
                         let pt = DngPoint::new(row + dv, col + dh);
 
-                        if self.list.is_point_valid(&pt, image_bounds, DngBadPixelList::kNoIndex) {
+                        if self
+                            .list
+                            .is_point_valid(&pt, image_bounds, DngBadPixelList::kNoIndex)
+                        {
                             total += pixel_offset_u16(buffer, row, col, 0, dv, dh)? as uint32;
                             count += 1;
                         }
@@ -1290,9 +1375,7 @@ impl DngOpcodeFixBadPixelsList {
                     && bad_point.v < fix_area.b
                     && bad_point.h < fix_area.r
                 {
-                    let is_isolated = self
-                        .list
-                        .is_point_isolated(point_index, kBadPointPadding);
+                    let is_isolated = self.list.is_point_isolated(point_index, kBadPointPadding);
 
                     if is_isolated
                         && bad_point.v >= image_bounds.t + kBadPointPadding

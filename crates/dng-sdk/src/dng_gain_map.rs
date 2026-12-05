@@ -17,8 +17,8 @@
 use dng_core::dng_exceptions::program_error;
 use dng_core::dng_fingerprint::DngFingerprint;
 use dng_core::{
-    compute_buffer_size, convert_double_to_int32, DngPoint, DngPointReal64, DngRect, DngResult,
-    DngStream, PaddingType, ttFloat,
+    compute_buffer_size, convert_double_to_int32, ttFloat, DngPoint, DngPointReal64, DngRect,
+    DngResult, DngStream, PaddingType,
 };
 
 /// Port of `dng_gain_map`.
@@ -216,8 +216,8 @@ impl<'a> GainMapInterpolator<'a> {
             value_index: 0.0,
         };
 
-        let row_index_f = (interp.scale.v * (row as f64 + interp.offset.v) - map.origin().v)
-            / map.spacing().v;
+        let row_index_f =
+            (interp.scale.v * (row as f64 + interp.offset.v) - map.origin().v) / map.spacing().v;
 
         if row_index_f <= 0.0 {
             interp.row_index1 = 0;
@@ -263,8 +263,8 @@ impl<'a> GainMapInterpolator<'a> {
         if col_index_f <= 0.0 {
             self.value_base = self.interpolate_entry(0);
             self.value_step = 0.0;
-            self.reset_column = ((self.map.origin().h / self.scale.h - self.offset.h).ceil())
-                as i32;
+            self.reset_column =
+                ((self.map.origin().h / self.scale.h - self.offset.h).ceil()) as i32;
         } else {
             if self.map.points().h < 1 {
                 return Err(program_error()); // "Empty gain map"
@@ -282,8 +282,7 @@ impl<'a> GainMapInterpolator<'a> {
                 let base = self.interpolate_entry(col_index) as f64;
                 let delta = self.interpolate_entry(col_index + 1) as f64 - base;
 
-                self.value_base =
-                    (base + delta * (col_index_f - col_index as f64)) as f32;
+                self.value_base = (base + delta * (col_index_f - col_index as f64)) as f32;
 
                 self.value_step = ((delta * self.scale.h) / self.map.spacing().h) as f32;
 
@@ -440,28 +439,19 @@ impl DngGainTableMap {
     }
 
     pub fn entry_mut(&mut self, row_index: u32, col_index: u32, table_index: u32) -> &mut f32 {
-        let index =
-            (row_index * self.row_step + col_index * self.col_step + table_index) as usize;
+        let index = (row_index * self.row_step + col_index * self.col_step + table_index) as usize;
         &mut self.buffer[index]
     }
 
     /// `SetFingerprint / GetFingerprint` — cached digest of the wire format.
     /// `GetStream (host, stream, useVersion2)` (dng_gain_map.cpp).
     pub fn get_stream_gtm(stream: &mut dng_core::DngStream, use_version2: bool) -> DngResult<Self> {
-        let map_points = dng_core::DngPoint::new(
-            stream.get_uint32()? as i32,
-            stream.get_uint32()? as i32,
-        );
+        let map_points =
+            dng_core::DngPoint::new(stream.get_uint32()? as i32, stream.get_uint32()? as i32);
 
-        let map_spacing = dng_core::DngPointReal64::new(
-            stream.get_real64()?,
-            stream.get_real64()?,
-        );
+        let map_spacing = dng_core::DngPointReal64::new(stream.get_real64()?, stream.get_real64()?);
 
-        let map_origin = dng_core::DngPointReal64::new(
-            stream.get_real64()?,
-            stream.get_real64()?,
-        );
+        let map_origin = dng_core::DngPointReal64::new(stream.get_real64()?, stream.get_real64()?);
 
         let num_table_points = stream.get_uint32()?;
 
@@ -541,7 +531,11 @@ impl DngGainTableMap {
     }
 
     /// `PutStream (stream, useVersion2)` — inverse of `get_stream_gtm`.
-    pub fn put_stream(&self, stream: &mut dng_core::DngStream, use_version2: bool) -> DngResult<()> {
+    pub fn put_stream(
+        &self,
+        stream: &mut dng_core::DngStream,
+        use_version2: bool,
+    ) -> DngResult<()> {
         stream.put_uint32(self.points.v as u32)?;
         stream.put_uint32(self.points.h as u32)?;
 
@@ -712,8 +706,7 @@ impl DngOpcodeGainMap {
 
                 let map_plane = plane.min(gain_map.planes() - 1);
 
-                let base =
-                    buffer.pixel_element_index_public(overlap.t, overlap.l, plane)?;
+                let base = buffer.pixel_element_index_public(overlap.t, overlap.l, plane)?;
 
                 let row_step = buffer.row_step as usize;
 
@@ -730,8 +723,7 @@ impl DngOpcodeGainMap {
                         map_plane,
                     )?;
 
-                    let row_base = base
-                        + ((row - overlap.t) as usize) * row_step;
+                    let row_base = base + ((row - overlap.t) as usize) * row_step;
 
                     if black_level != 0 {
                         let mut col = 0usize;
@@ -803,7 +795,10 @@ impl crate::dng_opcodes::DngOpcode for DngOpcodeGainMap {
 
 impl crate::dng_opcodes::DngInplaceOpcode for DngOpcodeGainMap {
     /// `BufferPixelType (imagePixelType)` — gain maps apply to float data.
-    fn buffer_pixel_type(&mut self, _image_pixel_type: dng_core::uint32) -> DngResult<dng_core::uint32> {
+    fn buffer_pixel_type(
+        &mut self,
+        _image_pixel_type: dng_core::uint32,
+    ) -> DngResult<dng_core::uint32> {
         Ok(dng_core::dng_tag_types::ttFloat)
     }
 

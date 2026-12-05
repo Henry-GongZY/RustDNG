@@ -215,11 +215,13 @@ impl DngOrientation {
             has_orient = true;
 
             if horizontal_first_row {
-                orientation_matrix = DngMatrix3by3::new(-1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
-                    .multiply_3by3(&orientation_matrix);
+                orientation_matrix =
+                    DngMatrix3by3::new(-1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+                        .multiply_3by3(&orientation_matrix);
             } else {
-                orientation_matrix = DngMatrix3by3::new(1.0, 0.0, 0.0, 0.0, -1.0, 1.0, 0.0, 0.0, 1.0)
-                    .multiply_3by3(&orientation_matrix);
+                orientation_matrix =
+                    DngMatrix3by3::new(1.0, 0.0, 0.0, 0.0, -1.0, 1.0, 0.0, 0.0, 1.0)
+                        .multiply_3by3(&orientation_matrix);
             }
         }
 
@@ -227,11 +229,13 @@ impl DngOrientation {
             has_orient = true;
 
             if horizontal_first_row {
-                orientation_matrix = DngMatrix3by3::new(1.0, 0.0, 0.0, 0.0, -1.0, 1.0, 0.0, 0.0, 1.0)
-                    .multiply_3by3(&orientation_matrix);
+                orientation_matrix =
+                    DngMatrix3by3::new(1.0, 0.0, 0.0, 0.0, -1.0, 1.0, 0.0, 0.0, 1.0)
+                        .multiply_3by3(&orientation_matrix);
             } else {
-                orientation_matrix = DngMatrix3by3::new(-1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
-                    .multiply_3by3(&orientation_matrix);
+                orientation_matrix =
+                    DngMatrix3by3::new(-1.0, 0.0, 1.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0)
+                        .multiply_3by3(&orientation_matrix);
             }
         }
 
@@ -368,7 +372,9 @@ mod tests {
     #[test]
     fn forward_matrix_3by3() {
         // Normal -> None.
-        assert!(DngOrientation::normal().calc_forward_matrix3by3(true).is_none());
+        assert!(DngOrientation::normal()
+            .calc_forward_matrix3by3(true)
+            .is_none());
 
         // Mirror -> [-1 0 1; 0 1 0; 0 0 1] (horizontal first row).
         let m = DngOrientation::mirror()

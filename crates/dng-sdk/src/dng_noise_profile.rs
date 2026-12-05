@@ -16,9 +16,9 @@
 // dng_negative.h; the port keeps it in its own module per the phase-2
 // ownership table in NEGATIVE_API.md.
 
-use dng_core::{real64, Dng1dFunction, uint32};
 use crate::dng_negative::DngNegative;
-use dng_core::dng_sdk_limits::{kMaxColorPlanes};
+use dng_core::dng_sdk_limits::kMaxColorPlanes;
+use dng_core::{real64, uint32, Dng1dFunction};
 
 /// Port of `dng_noise_function` — noise model N(x) = sqrt (scale*x + offset).
 ///
@@ -218,9 +218,8 @@ mod tests {
         let empty = DngNoiseProfile::new();
         assert!(!empty.is_valid());
 
-        let single = DngNoiseProfile::with_functions(vec![DngNoiseFunction::with_scale_offset(
-            1.0, 0.0,
-        )]);
+        let single =
+            DngNoiseProfile::with_functions(vec![DngNoiseFunction::with_scale_offset(1.0, 0.0)]);
         assert!(single.is_valid());
         assert_eq!(single.num_functions(), 1);
         // Single-function profile maps every plane to the same function.
@@ -238,12 +237,10 @@ mod tests {
 
     #[test]
     fn equality_semantics_match_cpp() {
-        let valid_a = DngNoiseProfile::with_functions(vec![DngNoiseFunction::with_scale_offset(
-            1.0, 0.0,
-        )]);
-        let valid_b = DngNoiseProfile::with_functions(vec![DngNoiseFunction::with_scale_offset(
-            1.0, 0.0,
-        )]);
+        let valid_a =
+            DngNoiseProfile::with_functions(vec![DngNoiseFunction::with_scale_offset(1.0, 0.0)]);
+        let valid_b =
+            DngNoiseProfile::with_functions(vec![DngNoiseFunction::with_scale_offset(1.0, 0.0)]);
         let invalid = DngNoiseProfile::new();
 
         assert_eq!(valid_a, valid_b);

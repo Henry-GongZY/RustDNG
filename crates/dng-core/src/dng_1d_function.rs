@@ -181,7 +181,10 @@ impl DngPiecewiseLinear {
     }
 
     /// `PutFingerprintData (stream)` — piecewise data for fingerprints.
-    pub fn put_fingerprint_data(&self, stream: &mut crate::dng_stream::DngStream) -> crate::dng_errors::DngResult<()> {
+    pub fn put_fingerprint_data(
+        &self,
+        stream: &mut crate::dng_stream::DngStream,
+    ) -> crate::dng_errors::DngResult<()> {
         use crate::dng_types::uint32;
 
         stream.put_uint32(self.x.len() as uint32)?;
@@ -207,7 +210,10 @@ impl Dng1dFunction for DngPiecewiseLinear {
 
     fn evaluate(&self, x: real64) -> real64 {
         debug_assert!(self.x.len() >= 2, "Too few points.");
-        debug_assert!(self.x.len() == self.y.len(), "Input/output vector size mismatch.");
+        debug_assert!(
+            self.x.len() == self.y.len(),
+            "Input/output vector size mismatch."
+        );
 
         if x <= self.x[0] {
             return self.y[0];
@@ -252,7 +258,10 @@ impl Dng1dFunction for DngPiecewiseLinear {
 
     fn evaluate_inverse(&self, y: real64) -> real64 {
         debug_assert!(self.x.len() >= 2, "Too few points.");
-        debug_assert!(self.x.len() == self.y.len(), "Input/output vector size mismatch.");
+        debug_assert!(
+            self.x.len() == self.y.len(),
+            "Input/output vector size mismatch."
+        );
 
         let mut lower: i32 = 1;
         let mut upper: i32 = self.y.len() as i32 - 1;

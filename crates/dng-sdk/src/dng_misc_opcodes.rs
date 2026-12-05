@@ -20,21 +20,21 @@
 //     bounds in the C++ when count == 0x10000 (the value is unused since the
 //     replication loop is empty); the port skips the read.
 
-use dng_core::{
-    bad_format, convert_uint32_to_int32, intersect_rect, pin_real32, pin_uint16,
-    program_error, round_int32_f64, round_uint32_f64, round_up_uint32_to_multiple,
-    safe_int32_sub, safe_uint32_add, safe_uint32_divide_up, safe_uint32_mult2, DngHost, DngPoint,
-    DngRect, DngResult, DngStream, DngURational, ImageRef, int32, real32, real64, ttFloat,
-    ttLong, ttShort, uint32, uint16,
-};
 use crate::dng_negative::DngNegative;
 use crate::dng_opcodes::{
-    DngInplaceOpcode, DngOpcode, DngOpcodeBase, dngOpcode_DeltaPerColumn, dngOpcode_DeltaPerRow,
-    dngOpcode_MapPolynomial, dngOpcode_MapTable, dngOpcode_ScalePerColumn,
-    dngOpcode_ScalePerRow, dngOpcode_TrimBounds, kFlag_None,
+    dngOpcode_DeltaPerColumn, dngOpcode_DeltaPerRow, dngOpcode_MapPolynomial, dngOpcode_MapTable,
+    dngOpcode_ScalePerColumn, dngOpcode_ScalePerRow, dngOpcode_TrimBounds, kFlag_None,
+    DngInplaceOpcode, DngOpcode, DngOpcodeBase,
 };
 use dng_core::dng_pixel_buffer::DngPixelBuffer;
-use dng_core::dng_tag_values::{dngVersion_1_3_0_0};
+use dng_core::dng_tag_values::dngVersion_1_3_0_0;
+use dng_core::{
+    bad_format, convert_uint32_to_int32, int32, intersect_rect, pin_real32, pin_uint16,
+    program_error, real32, real64, round_int32_f64, round_uint32_f64, round_up_uint32_to_multiple,
+    safe_int32_sub, safe_uint32_add, safe_uint32_divide_up, safe_uint32_mult2, ttFloat, ttLong,
+    ttShort, uint16, uint32, DngHost, DngPoint, DngRect, DngResult, DngStream, DngURational,
+    ImageRef,
+};
 
 // ---------------------------------------------------------------------------
 // dng_opcode_TrimBounds.
@@ -308,12 +308,8 @@ impl DngAreaSpec {
                 let row_pitch = self.row_pitch as int32;
                 let col_pitch = self.col_pitch as int32;
 
-                overlap.b = overlap.t
-                    + ((overlap.h() as int32 - 1) / row_pitch) * row_pitch
-                    + 1;
-                overlap.r = overlap.l
-                    + ((overlap.w() as int32 - 1) / col_pitch) * col_pitch
-                    + 1;
+                overlap.b = overlap.t + ((overlap.h() as int32 - 1) / row_pitch) * row_pitch + 1;
+                overlap.r = overlap.l + ((overlap.w() as int32 - 1) / col_pitch) * col_pitch + 1;
 
                 return overlap;
             }
@@ -341,21 +337,15 @@ impl DngAreaSpec {
             let row_pitch = self.row_pitch as int32;
             let col_pitch = self.col_pitch as int32;
 
-            overlap.t = area.t
-                + ((overlap.t - area.t + row_pitch - 1) / row_pitch) * row_pitch;
-            overlap.l = area.l
-                + ((overlap.l - area.l + col_pitch - 1) / col_pitch) * col_pitch;
+            overlap.t = area.t + ((overlap.t - area.t + row_pitch - 1) / row_pitch) * row_pitch;
+            overlap.l = area.l + ((overlap.l - area.l + col_pitch - 1) / col_pitch) * col_pitch;
 
             if overlap.not_empty() {
                 let row_pitch = self.row_pitch as int32;
                 let col_pitch = self.col_pitch as int32;
 
-                overlap.b = overlap.t
-                    + ((overlap.h() as int32 - 1) / row_pitch) * row_pitch
-                    + 1;
-                overlap.r = overlap.l
-                    + ((overlap.w() as int32 - 1) / col_pitch) * col_pitch
-                    + 1;
+                overlap.b = overlap.t + ((overlap.h() as int32 - 1) / row_pitch) * row_pitch + 1;
+                overlap.r = overlap.l + ((overlap.w() as int32 - 1) / col_pitch) * col_pitch + 1;
 
                 return overlap;
             }
@@ -367,7 +357,10 @@ impl DngAreaSpec {
     /// `ApplyAreaScale (scale)` — the scale factor is not cumulative; the new
     /// scale factor replaces the previous factor.
     pub fn apply_area_scale(&mut self, scale: DngURational) {
-        assert!(scale.n > 0 && scale.d > 0, "invalid scale in dng_area_spec::Scale");
+        assert!(
+            scale.n > 0 && scale.d > 0,
+            "invalid scale in dng_area_spec::Scale"
+        );
 
         self.area_scale = scale;
     }
@@ -977,10 +970,7 @@ impl DngOpcodeMapPolynomial {
 
 /// Buffer pixel type shared by DeltaPerRow / DeltaPerColumn: converts to a
 /// floating point buffer and computes the delta scale.
-fn delta_buffer_pixel_type(
-    image_pixel_type: uint32,
-    scale: &mut real32,
-) -> DngResult<uint32> {
+fn delta_buffer_pixel_type(image_pixel_type: uint32, scale: &mut real32) -> DngResult<uint32> {
     let scale32: real64;
 
     match image_pixel_type {
@@ -1077,7 +1067,10 @@ impl DngOpcode for DngOpcodeDeltaPerRow {
 
     /// `PutData (stream)`.
     fn put_data(&self, stream: &mut DngStream) -> DngResult<()> {
-        let deltas = safe_uint32_divide_up(self.area_spec.area().h() as uint32, self.area_spec.row_pitch())?;
+        let deltas = safe_uint32_divide_up(
+            self.area_spec.area().h() as uint32,
+            self.area_spec.row_pitch(),
+        )?;
 
         stream.put_uint32(DngAreaSpec::kDataSize + 4 + deltas * 4)?;
 
@@ -1152,9 +1145,8 @@ impl DngInplaceOpcode for DngOpcodeDeltaPerRow {
                 break;
             }
 
-            let mut table_index =
-                ((overlap.t - self.area_spec.area().t) / self.area_spec.row_pitch() as int32)
-                    as usize;
+            let mut table_index = ((overlap.t - self.area_spec.area().t)
+                / self.area_spec.row_pitch() as int32) as usize;
 
             let mut row = overlap.t;
 
@@ -1263,7 +1255,10 @@ impl DngOpcode for DngOpcodeDeltaPerColumn {
 
     /// `PutData (stream)`.
     fn put_data(&self, stream: &mut DngStream) -> DngResult<()> {
-        let deltas = safe_uint32_divide_up(self.area_spec.area().w() as uint32, self.area_spec.col_pitch())?;
+        let deltas = safe_uint32_divide_up(
+            self.area_spec.area().w() as uint32,
+            self.area_spec.col_pitch(),
+        )?;
 
         stream.put_uint32(DngAreaSpec::kDataSize + 4 + deltas * 4)?;
 
@@ -1315,8 +1310,8 @@ impl DngInplaceOpcode for DngOpcodeDeltaPerColumn {
             return Ok(());
         }
 
-        let rows = (overlap.h() as uint32 + self.area_spec.row_pitch() - 1)
-            / self.area_spec.row_pitch();
+        let rows =
+            (overlap.h() as uint32 + self.area_spec.row_pitch() - 1) / self.area_spec.row_pitch();
 
         let row_step = buffer.row_step() * self.area_spec.row_pitch() as int32;
 
@@ -1337,9 +1332,8 @@ impl DngInplaceOpcode for DngOpcodeDeltaPerColumn {
                 break;
             }
 
-            let mut table_index =
-                ((overlap.l - self.area_spec.area().l) / self.area_spec.col_pitch() as int32)
-                    as usize;
+            let mut table_index = ((overlap.l - self.area_spec.area().l)
+                / self.area_spec.col_pitch() as int32) as usize;
 
             let mut col = overlap.l;
 
@@ -1447,7 +1441,10 @@ impl DngOpcode for DngOpcodeScalePerRow {
 
     /// `PutData (stream)`.
     fn put_data(&self, stream: &mut DngStream) -> DngResult<()> {
-        let scales = safe_uint32_divide_up(self.area_spec.area().h() as uint32, self.area_spec.row_pitch())?;
+        let scales = safe_uint32_divide_up(
+            self.area_spec.area().h() as uint32,
+            self.area_spec.row_pitch(),
+        )?;
 
         stream.put_uint32(DngAreaSpec::kDataSize + 4 + scales * 4)?;
 
@@ -1520,9 +1517,8 @@ impl DngInplaceOpcode for DngOpcodeScalePerRow {
                 break;
             }
 
-            let mut table_index =
-                ((overlap.t - self.area_spec.area().t) / self.area_spec.row_pitch() as int32)
-                    as usize;
+            let mut table_index = ((overlap.t - self.area_spec.area().t)
+                / self.area_spec.row_pitch() as int32) as usize;
 
             let mut row = overlap.t;
 
@@ -1628,7 +1624,10 @@ impl DngOpcode for DngOpcodeScalePerColumn {
 
     /// `PutData (stream)`.
     fn put_data(&self, stream: &mut DngStream) -> DngResult<()> {
-        let scales = safe_uint32_divide_up(self.area_spec.area().w() as uint32, self.area_spec.col_pitch())?;
+        let scales = safe_uint32_divide_up(
+            self.area_spec.area().w() as uint32,
+            self.area_spec.col_pitch(),
+        )?;
 
         stream.put_uint32(DngAreaSpec::kDataSize + 4 + scales * 4)?;
 
@@ -1680,8 +1679,8 @@ impl DngInplaceOpcode for DngOpcodeScalePerColumn {
             return Ok(());
         }
 
-        let rows = (overlap.h() as uint32 + self.area_spec.row_pitch() - 1)
-            / self.area_spec.row_pitch();
+        let rows =
+            (overlap.h() as uint32 + self.area_spec.row_pitch() - 1) / self.area_spec.row_pitch();
 
         let mut black_offset: real32 = 0.0;
 
@@ -1700,9 +1699,8 @@ impl DngInplaceOpcode for DngOpcodeScalePerColumn {
                 break;
             }
 
-            let mut table_index =
-                ((overlap.l - self.area_spec.area().l) / self.area_spec.col_pitch() as int32)
-                    as usize;
+            let mut table_index = ((overlap.l - self.area_spec.area().l)
+                / self.area_spec.col_pitch() as int32) as usize;
 
             let mut col = overlap.l;
 
@@ -1763,7 +1761,7 @@ mod tests {
         opcode.put_data(&mut stream).unwrap();
 
         stream.set_read_position(0).unwrap();
-                let stream_len = stream.length();
+        let stream_len = stream.length();
 
         let data = stream.get(stream_len as uint32).unwrap();
 
@@ -1782,17 +1780,21 @@ mod tests {
         let mut host = DngHost::new();
         let mut negative = test_negative(0);
 
-        let mut image: ImageRef = DngSimpleImage::new(DngRect::from_corners(0, 0, 16, 16), 1, ttShort)
-            .unwrap()
-            .into_image_ref()
-            .unwrap();
+        let mut image: ImageRef =
+            DngSimpleImage::new(DngRect::from_corners(0, 0, 16, 16), 1, ttShort)
+                .unwrap()
+                .into_image_ref()
+                .unwrap();
 
         let mut opcode = DngOpcodeTrimBounds::new(DngRect::from_corners(1, 2, 7, 9));
         opcode.apply(&mut host, &mut negative, &mut image).unwrap();
 
         // C++ dng_simple_image::Trim re-anchors the trimmed area at the
         // origin: bounds become (0, 0, H, W).
-        assert_eq!(image.read().unwrap().bounds(), DngRect::from_corners(0, 0, 6, 7));
+        assert_eq!(
+            image.read().unwrap().bounds(),
+            DngRect::from_corners(0, 0, 6, 7)
+        );
 
         // Out-of-image trim bounds are a bad format.
         let mut bad = DngOpcodeTrimBounds::new(DngRect::from_corners(0, 0, 32, 32));
@@ -1902,7 +1904,7 @@ mod tests {
         opcode.put_data(&mut spool).unwrap();
 
         spool.set_read_position(0).unwrap();
-                let spool_len = spool.length();
+        let spool_len = spool.length();
 
         let data = spool.get(spool_len as uint32).unwrap();
 
@@ -1920,10 +1922,11 @@ mod tests {
         let mut host = DngHost::new();
         let mut negative = test_negative(0);
 
-        let mut image: ImageRef = DngSimpleImage::new(DngRect::from_corners(0, 0, 2, 4), 1, ttShort)
-            .unwrap()
-            .into_image_ref()
-            .unwrap();
+        let mut image: ImageRef =
+            DngSimpleImage::new(DngRect::from_corners(0, 0, 2, 4), 1, ttShort)
+                .unwrap()
+                .into_image_ref()
+                .unwrap();
 
         {
             // Write test pattern.
@@ -1933,13 +1936,15 @@ mod tests {
                 1,
                 ttShort,
                 dng_core::pcRowInterleaved,
-                DngPixelBuffer::allocate_data(DngRect::from_corners(0, 0, 2, 4), 1, ttShort).unwrap(),
+                DngPixelBuffer::allocate_data(DngRect::from_corners(0, 0, 2, 4), 1, ttShort)
+                    .unwrap(),
             )
             .unwrap();
 
             for row in 0..2 {
                 for col in 0..4 {
-                    buf.dirty_pixel_u16(row, col, 0, ((row * 4 + col) % 4) as u16).unwrap();
+                    buf.dirty_pixel_u16(row, col, 0, ((row * 4 + col) % 4) as u16)
+                        .unwrap();
                 }
             }
 
@@ -1947,7 +1952,9 @@ mod tests {
         }
 
         let mut parsed_opcode = DngOpcodeMapTable::from_stream(&mut stream_from(&full)).unwrap();
-        parsed_opcode.apply(&mut host, &mut negative, &mut image).unwrap();
+        parsed_opcode
+            .apply(&mut host, &mut negative, &mut image)
+            .unwrap();
 
         {
             let mut buf = DngPixelBuffer::with_planar_config(
@@ -1956,11 +1963,16 @@ mod tests {
                 1,
                 ttShort,
                 dng_core::pcRowInterleaved,
-                DngPixelBuffer::allocate_data(DngRect::from_corners(0, 0, 2, 4), 1, ttShort).unwrap(),
+                DngPixelBuffer::allocate_data(DngRect::from_corners(0, 0, 2, 4), 1, ttShort)
+                    .unwrap(),
             )
             .unwrap();
 
-            image.read().unwrap().get(&mut buf, dng_core::dng_image::EdgeOption::EdgeNone, 1, 1).unwrap();
+            image
+                .read()
+                .unwrap()
+                .get(&mut buf, dng_core::dng_image::EdgeOption::EdgeNone, 1, 1)
+                .unwrap();
 
             let mapping = [0u16, 100, 200, 65535];
             for row in 0..2 {
@@ -1986,17 +1998,25 @@ mod tests {
         let mut negative = test_negative(16384);
 
         opcode
-            .prepare(&mut negative, 1, DngPoint::new(8, 8), DngRect::from_corners(0, 0, 2, 2), 1, ttShort)
+            .prepare(
+                &mut negative,
+                1,
+                DngPoint::new(8, 8),
+                DngRect::from_corners(0, 0, 2, 2),
+                1,
+                ttShort,
+            )
             .unwrap();
 
         // Black-adjusted behavior: input 16384 (== black) must map to 0.
         // Simulate via process: value 16384 -> x = 0 -> y = table[0] = 0 ->
         // dst = 0 * dstScale + black = 16384... instead verify the mapping
         // directly through a processed pixel.
-        let mut image: ImageRef = DngSimpleImage::new(DngRect::from_corners(0, 0, 1, 1), 1, ttShort)
-            .unwrap()
-            .into_image_ref()
-            .unwrap();
+        let mut image: ImageRef =
+            DngSimpleImage::new(DngRect::from_corners(0, 0, 1, 1), 1, ttShort)
+                .unwrap()
+                .into_image_ref()
+                .unwrap();
 
         {
             let mut buf = DngPixelBuffer::with_planar_config(
@@ -2005,7 +2025,8 @@ mod tests {
                 1,
                 ttShort,
                 dng_core::pcRowInterleaved,
-                DngPixelBuffer::allocate_data(DngRect::from_corners(0, 0, 1, 1), 1, ttShort).unwrap(),
+                DngPixelBuffer::allocate_data(DngRect::from_corners(0, 0, 1, 1), 1, ttShort)
+                    .unwrap(),
             )
             .unwrap();
             buf.dirty_pixel_u16(0, 0, 0, 16384).unwrap();
@@ -2022,10 +2043,15 @@ mod tests {
                 1,
                 ttShort,
                 dng_core::pcRowInterleaved,
-                DngPixelBuffer::allocate_data(DngRect::from_corners(0, 0, 1, 1), 1, ttShort).unwrap(),
+                DngPixelBuffer::allocate_data(DngRect::from_corners(0, 0, 1, 1), 1, ttShort)
+                    .unwrap(),
             )
             .unwrap();
-            image.read().unwrap().get(&mut buf, dng_core::dng_image::EdgeOption::EdgeNone, 1, 1).unwrap();
+            image
+                .read()
+                .unwrap()
+                .get(&mut buf, dng_core::dng_image::EdgeOption::EdgeNone, 1, 1)
+                .unwrap();
             let v = buf.const_pixel_u16(0, 0, 0).unwrap();
 
             // x = (16384 - 16384) * srcScale = 0 -> y = table[0] = 0 ->
@@ -2048,7 +2074,7 @@ mod tests {
         opcode.put_data(&mut spool).unwrap();
 
         spool.set_read_position(0).unwrap();
-                let spool_len = spool.length();
+        let spool_len = spool.length();
 
         let data = spool.get(spool_len as uint32).unwrap();
 
@@ -2082,10 +2108,11 @@ mod tests {
         let mut host = DngHost::new();
         let mut negative = test_negative(0);
 
-        let mut image: ImageRef = DngSimpleImage::new(DngRect::from_corners(0, 0, 2, 4), 1, ttFloat)
-            .unwrap()
-            .into_image_ref()
-            .unwrap();
+        let mut image: ImageRef =
+            DngSimpleImage::new(DngRect::from_corners(0, 0, 2, 4), 1, ttFloat)
+                .unwrap()
+                .into_image_ref()
+                .unwrap();
 
         {
             let mut buf = DngPixelBuffer::with_planar_config(
@@ -2094,7 +2121,8 @@ mod tests {
                 1,
                 ttFloat,
                 dng_core::pcRowInterleaved,
-                DngPixelBuffer::allocate_data(DngRect::from_corners(0, 0, 2, 4), 1, ttFloat).unwrap(),
+                DngPixelBuffer::allocate_data(DngRect::from_corners(0, 0, 2, 4), 1, ttFloat)
+                    .unwrap(),
             )
             .unwrap();
             for row in 0..2 {
@@ -2115,16 +2143,24 @@ mod tests {
                 1,
                 ttFloat,
                 dng_core::pcRowInterleaved,
-                DngPixelBuffer::allocate_data(DngRect::from_corners(0, 0, 2, 4), 1, ttFloat).unwrap(),
+                DngPixelBuffer::allocate_data(DngRect::from_corners(0, 0, 2, 4), 1, ttFloat)
+                    .unwrap(),
             )
             .unwrap();
-            image.read().unwrap().get(&mut buf, dng_core::dng_image::EdgeOption::EdgeNone, 1, 1).unwrap();
+            image
+                .read()
+                .unwrap()
+                .get(&mut buf, dng_core::dng_image::EdgeOption::EdgeNone, 1, 1)
+                .unwrap();
 
             for row in 0..2 {
                 for col in 0..4 {
                     let v = buf.const_pixel_f32(row, col, 0).unwrap();
                     let original = (row * 4 + col) as f32 * 0.125 - 0.5;
-                    assert!((v - original).abs() < 1e-6, "identity failed at {row},{col}");
+                    assert!(
+                        (v - original).abs() < 1e-6,
+                        "identity failed at {row},{col}"
+                    );
                 }
             }
         }
@@ -2142,7 +2178,7 @@ mod tests {
         opcode.put_data(&mut spool).unwrap();
 
         spool.set_read_position(0).unwrap();
-                let spool_len = spool.length();
+        let spool_len = spool.length();
 
         let data = spool.get(spool_len as uint32).unwrap();
 
@@ -2179,10 +2215,11 @@ mod tests {
         let mut host = DngHost::new();
         let mut negative = test_negative(8192);
 
-        let mut image: ImageRef = DngSimpleImage::new(DngRect::from_corners(0, 0, 2, 2), 1, ttFloat)
-            .unwrap()
-            .into_image_ref()
-            .unwrap();
+        let mut image: ImageRef =
+            DngSimpleImage::new(DngRect::from_corners(0, 0, 2, 2), 1, ttFloat)
+                .unwrap()
+                .into_image_ref()
+                .unwrap();
 
         {
             let mut buf = DngPixelBuffer::with_planar_config(
@@ -2191,7 +2228,8 @@ mod tests {
                 1,
                 ttFloat,
                 dng_core::pcRowInterleaved,
-                DngPixelBuffer::allocate_data(DngRect::from_corners(0, 0, 2, 2), 1, ttFloat).unwrap(),
+                DngPixelBuffer::allocate_data(DngRect::from_corners(0, 0, 2, 2), 1, ttFloat)
+                    .unwrap(),
             )
             .unwrap();
             buf.dirty_pixel_f32(0, 0, 0, 0.5).unwrap();
@@ -2207,10 +2245,15 @@ mod tests {
                 1,
                 ttFloat,
                 dng_core::pcRowInterleaved,
-                DngPixelBuffer::allocate_data(DngRect::from_corners(0, 0, 2, 2), 1, ttFloat).unwrap(),
+                DngPixelBuffer::allocate_data(DngRect::from_corners(0, 0, 2, 2), 1, ttFloat)
+                    .unwrap(),
             )
             .unwrap();
-            image.read().unwrap().get(&mut buf, dng_core::dng_image::EdgeOption::EdgeNone, 1, 1).unwrap();
+            image
+                .read()
+                .unwrap()
+                .get(&mut buf, dng_core::dng_image::EdgeOption::EdgeNone, 1, 1)
+                .unwrap();
 
             let v = buf.const_pixel_f32(0, 0, 0).unwrap();
 

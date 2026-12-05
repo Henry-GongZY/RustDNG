@@ -27,11 +27,11 @@ use crate::dng_fingerprint::DngFingerprint;
 use crate::dng_matrix::DngMatrix;
 use crate::dng_parse_utils::*;
 use crate::dng_rational::{DngSRational, DngURational};
-use crate::dng_string::DngString;
 use crate::dng_stream::DngStream;
-use crate::dng_tags::*;
+use crate::dng_string::DngString;
 use crate::dng_tag_types::*;
 use crate::dng_tag_values::*;
+use crate::dng_tags::*;
 use crate::dng_types::{int64, real32, uint16, uint32, uint64};
 use crate::dng_utils::Pin_uint64_unused;
 use crate::dng_xy_coord::{DngIlluminantData, DngXyCoord};
@@ -381,7 +381,10 @@ impl DngCameraProfileInfo {
                 self.embed_policy = stream.tag_value_uint32(tag_type)?;
             }
 
-            x if x == tcProfileHueSatMapData1 || x == tcProfileHueSatMapData2 || x == tcProfileHueSatMapData3 => {
+            x if x == tcProfileHueSatMapData1
+                || x == tcProfileHueSatMapData2
+                || x == tcProfileHueSatMapData3 =>
+            {
                 if !check_tag_type(parent_code, tag_code, tag_type, &[ttFloat as uint16]) {
                     return Ok(false);
                 }
@@ -446,7 +449,12 @@ impl DngCameraProfileInfo {
             }
 
             x if x == tcProfileLookTableDims => {
-                if !check_tag_type(parent_code, tag_code, tag_type, &[ttLong as uint16, ttShort as uint16]) {
+                if !check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttLong as uint16, ttShort as uint16],
+                ) {
                     return Ok(false);
                 }
                 if !check_tag_count(parent_code, tag_code, tag_count, 2, 3) {
@@ -649,7 +657,12 @@ impl DngCameraProfileInfo {
             }
 
             x if x == tcProfileHueSatMapDims => {
-                if !check_tag_type(parent_code, tag_code, tag_type, &[ttLong as uint16, ttShort as uint16]) {
+                if !check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttLong as uint16, ttShort as uint16],
+                ) {
                     return Ok(false);
                 }
                 if !check_tag_count(parent_code, tag_code, tag_count, 2, 3) {
@@ -889,9 +902,14 @@ impl DngShared {
                 || x == tcRGBTables
                 || x == tcRGBTablesDraft =>
             {
-                return self
-                    .camera_profile
-                    .parse_tag(stream, parent_code, tag_code, tag_type, tag_count, tag_offset);
+                return self.camera_profile.parse_tag(
+                    stream,
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    tag_count,
+                    tag_offset,
+                );
             }
             _ => {}
         }
@@ -925,8 +943,7 @@ impl DngShared {
                 self.dng_backward_version = (b0 << 24) | (b1 << 16) | (b2 << 8) | b3;
             }
 
-            x if x == tcUniqueCameraModel || x == tcLocalizedCameraModel =>
-            {
+            x if x == tcUniqueCameraModel || x == tcLocalizedCameraModel => {
                 if !check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16]) {
                     return Ok(false);
                 }
@@ -978,8 +995,11 @@ impl DngShared {
                 // Kludge - Hasselblad FFF files are very DNG-like, but
                 // sometimes they have no ColorMatrix tags.
                 if self.dng_version == 0 && self.camera_profile.color_planes == 0 {
-                    self.camera_profile.color_planes =
-                        crate::dng_utils::pin_uint32(0, tag_count, crate::dng_sdk_limits::kMaxColorPlanes);
+                    self.camera_profile.color_planes = crate::dng_utils::pin_uint32(
+                        0,
+                        tag_count,
+                        crate::dng_sdk_limits::kMaxColorPlanes,
+                    );
                 }
 
                 if !check_color_image(parent_code, tag_code, self.camera_profile.color_planes) {
@@ -1117,7 +1137,12 @@ impl DngShared {
             }
 
             x if x == tcOriginalRawFileName => {
-                if !check_tag_type(parent_code, tag_code, tag_type, &[ttByte as uint16, ttAscii as uint16]) {
+                if !check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttByte as uint16, ttAscii as uint16],
+                ) {
                     return Ok(false);
                 }
                 parse_string_tag(
@@ -1222,7 +1247,8 @@ impl DngShared {
                 }
                 let y = stream.tag_value_uint32(tag_type)?;
                 let x = stream.tag_value_uint32(tag_type)?;
-                self.original_default_final_size = crate::dng_point::DngPoint::new(y as i32, x as i32);
+                self.original_default_final_size =
+                    crate::dng_point::DngPoint::new(y as i32, x as i32);
             }
 
             x if x == tcOriginalBestQualityFinalSize => {
@@ -1239,7 +1265,12 @@ impl DngShared {
             }
 
             x if x == tcOriginalDefaultCropSize => {
-                if !check_tag_type(parent_code, tag_code, tag_type, &[ttLong as uint16, ttRational as uint16]) {
+                if !check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttLong as uint16, ttRational as uint16],
+                ) {
                     return Ok(false);
                 }
                 if !check_tag_count(parent_code, tag_code, tag_count, 2, 0) {
@@ -1483,7 +1514,16 @@ mod tests {
         stream.set_read_position(0).unwrap();
 
         assert!(shared
-            .parse_tag(&mut stream, 0, false, tcDNGVersion, ttByte as uint32, 4, 0, 0)
+            .parse_tag(
+                &mut stream,
+                0,
+                false,
+                tcDNGVersion,
+                ttByte as uint32,
+                4,
+                0,
+                0
+            )
             .unwrap());
         assert_eq!(shared.dng_version, dngVersion_1_4_0_0);
     }
@@ -1503,7 +1543,14 @@ mod tests {
 
         assert!(shared
             .parse_tag(
-                &mut stream, 0, false, tcAsShotNeutral, ttRational as uint32, 3, 0, 0
+                &mut stream,
+                0,
+                false,
+                tcAsShotNeutral,
+                ttRational as uint32,
+                3,
+                0,
+                0
             )
             .unwrap());
 

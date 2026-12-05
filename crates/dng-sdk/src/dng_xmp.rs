@@ -23,13 +23,13 @@
 //  * `MakeInitialXMP` seeds the dc/xmp/tiff/exif/crs namespaces the way the
 //    C++ does when a negative has no XMP.
 
-use dng_core::{
-    DngFingerprint, DngLocalString, DngMemoryBlock, DngResult, DngString,
-    DngStringList, DngSRational, DngURational,
-};
 use crate::dng_exif::DngExif;
 use crate::dng_iptc::DngIptc;
 use crate::dng_xmp_sdk::DngXmpSdk;
+use dng_core::{
+    DngFingerprint, DngLocalString, DngMemoryBlock, DngResult, DngSRational, DngString,
+    DngStringList, DngURational,
+};
 use dng_xmp::{
     XMP_NS_CAMERA_RAW, XMP_NS_DC, XMP_NS_EXIF, XMP_NS_EXIF_AUX, XMP_NS_IPTC_CORE, XMP_NS_PHOTOSHOP,
     XMP_NS_TIFF, XMP_NS_XMP,
@@ -51,7 +51,9 @@ pub struct DngXmp {
 impl DngXmp {
     /// `dng_xmp (allocator)` — empty.
     pub fn new() -> Self {
-        DngXmp { sdk: DngXmpSdk::new() }
+        DngXmp {
+            sdk: DngXmpSdk::new(),
+        }
     }
 
     /// `Clone ()`.
@@ -205,11 +207,19 @@ impl DngXmp {
         s: &DngString,
     ) {
         let text = String::from_utf8_lossy(s.get()).to_string();
-        self.sdk.set_struct_field(ns, path, field_ns, field_name, &text);
+        self.sdk
+            .set_struct_field(ns, path, field_ns, field_name, &text);
     }
 
     /// `SetStructField (ns, path, fieldNS, fieldName, const char *)`.
-    pub fn set_struct_field_str(&mut self, ns: &str, path: &str, field_ns: &str, field_name: &str, s: &str) {
+    pub fn set_struct_field_str(
+        &mut self,
+        ns: &str,
+        path: &str,
+        field_ns: &str,
+        field_name: &str,
+        s: &str,
+    ) {
         self.sdk.set_struct_field(ns, path, field_ns, field_name, s);
     }
 
@@ -242,7 +252,13 @@ impl DngXmp {
     }
 
     /// `GetAltLangDefault (ns, path, s, silent)`.
-    pub fn get_alt_lang_default(&self, ns: &str, path: &str, s: &mut DngString, _silent: bool) -> bool {
+    pub fn get_alt_lang_default(
+        &self,
+        ns: &str,
+        path: &str,
+        s: &mut DngString,
+        _silent: bool,
+    ) -> bool {
         match self.sdk.get_localized_text(ns, path, "x-default") {
             Some(text) => {
                 s.set(text.as_bytes());
@@ -385,7 +401,15 @@ impl DngXmp {
 
     /// `Set_real64 (ns, path, x, places, trim, usePlus)` — formats with the
     /// requested precision, optionally trimming trailing zeros.
-    pub fn set_real64(&mut self, ns: &str, path: &str, x: f64, places: u32, trim: bool, use_plus: bool) {
+    pub fn set_real64(
+        &mut self,
+        ns: &str,
+        path: &str,
+        x: f64,
+        places: u32,
+        trim: bool,
+        use_plus: bool,
+    ) {
         let mut text = format!("{:.*}", places as usize, x);
 
         if trim {
@@ -412,7 +436,10 @@ impl DngXmp {
             let t = text.trim();
 
             if let Some(slash) = t.find('/') {
-                if let (Ok(n), Ok(d)) = (t[..slash].trim().parse::<u32>(), t[slash + 1..].trim().parse::<u32>()) {
+                if let (Ok(n), Ok(d)) = (
+                    t[..slash].trim().parse::<u32>(),
+                    t[slash + 1..].trim().parse::<u32>(),
+                ) {
                     *r = DngURational::new(n, d);
                     return true;
                 }
@@ -427,8 +454,7 @@ impl DngXmp {
     /// `Set_urational (ns, path, r)`.
     pub fn set_urational(&mut self, ns: &str, path: &str, r: &DngURational) {
         if r.is_valid() {
-            self.sdk
-                .set(ns, path, &format!("{}/{}", r.n, r.d));
+            self.sdk.set(ns, path, &format!("{}/{}", r.n, r.d));
         } else {
             self.remove(ns, path);
         }
@@ -440,7 +466,10 @@ impl DngXmp {
             let t = text.trim();
 
             if let Some(slash) = t.find('/') {
-                if let (Ok(n), Ok(d)) = (t[..slash].trim().parse::<i32>(), t[slash + 1..].trim().parse::<i32>()) {
+                if let (Ok(n), Ok(d)) = (
+                    t[..slash].trim().parse::<i32>(),
+                    t[slash + 1..].trim().parse::<i32>(),
+                ) {
                     *r = DngSRational::new(n, d);
                     return true;
                 }
@@ -455,8 +484,7 @@ impl DngXmp {
     /// `Set_srational (ns, path, r)`.
     pub fn set_srational(&mut self, ns: &str, path: &str, r: &DngSRational) {
         if r.is_valid() {
-            self.sdk
-                .set(ns, path, &format!("{}/{}", r.n, r.d));
+            self.sdk.set(ns, path, &format!("{}/{}", r.n, r.d));
         } else {
             self.remove(ns, path);
         }
@@ -475,7 +503,13 @@ impl DngXmp {
     }
 
     /// `SetFingerprint (ns, path, print, allowInvalid)`.
-    pub fn set_fingerprint(&mut self, ns: &str, path: &str, print: &DngFingerprint, allow_invalid: bool) {
+    pub fn set_fingerprint(
+        &mut self,
+        ns: &str,
+        path: &str,
+        print: &DngFingerprint,
+        allow_invalid: bool,
+    ) {
         if print.is_valid() || allow_invalid {
             let hex = print.to_utf8_hex_string();
             self.sdk.set(ns, path, &hex);
@@ -555,7 +589,11 @@ impl DngXmp {
             // Remember the fingerprint of the IPTC we are syncing with.
             self.set_iptc_digest(iptc_digest);
 
-            let options = if xmp_is_newer { preferXMP } else { preferNonXMP };
+            let options = if xmp_is_newer {
+                preferXMP
+            } else {
+                preferNonXMP
+            };
 
             // Synchronize the fields.
             self.sync_iptc(&mut iptc, options);
@@ -596,11 +634,17 @@ impl DngXmp {
         });
 
         // Description / Caption.
-        self.sync_string_via(XMP_NS_DC, "description", &mut iptc.description, options, |s| {
-            s.set_line_endings_to_new_lines();
-            s.strip_low_ascii();
-            s.trim_trailing_blanks();
-        });
+        self.sync_string_via(
+            XMP_NS_DC,
+            "description",
+            &mut iptc.description,
+            options,
+            |s| {
+                s.set_line_endings_to_new_lines();
+                s.strip_low_ascii();
+                s.trim_trailing_blanks();
+            },
+        );
 
         // Rights / CopyrightNotice.
         self.sync_string_via(
@@ -680,9 +724,15 @@ impl DngXmp {
                 s.trim_trailing_blanks();
             },
         );
-        self.sync_string_via(XMP_NS_IPTC_CORE, "Sublocation", &mut iptc.location, options, |s| {
-            s.trim_trailing_blanks();
-        });
+        self.sync_string_via(
+            XMP_NS_IPTC_CORE,
+            "Sublocation",
+            &mut iptc.location,
+            options,
+            |s| {
+                s.trim_trailing_blanks();
+            },
+        );
 
         // Instructions.
         self.sync_string_via(
@@ -709,9 +759,15 @@ impl DngXmp {
         );
 
         // Headline.
-        self.sync_string_via(XMP_NS_PHOTOSHOP, "Headline", &mut iptc.headline, options, |s| {
-            s.trim_trailing_blanks();
-        });
+        self.sync_string_via(
+            XMP_NS_PHOTOSHOP,
+            "Headline",
+            &mut iptc.headline,
+            options,
+            |s| {
+                s.trim_trailing_blanks();
+            },
+        );
 
         // Credit / Source.
         self.sync_string_via(XMP_NS_PHOTOSHOP, "Credit", &mut iptc.credit, options, |s| {
@@ -795,7 +851,8 @@ impl DngXmp {
 
         if !has_xmp {
             // Only the non-XMP side has a value.
-            if options & requireXMP != 0 || options & preferNonXMP != 0 || options & preferXMP == 0 {
+            if options & requireXMP != 0 || options & preferNonXMP != 0 || options & preferXMP == 0
+            {
                 self.set_string(ns, path, s);
             }
             return;
@@ -825,7 +882,11 @@ impl DngXmp {
         doing_update_from_xmp: bool,
         remove_from_xmp: bool,
     ) {
-        let read_only = if doing_update_from_xmp { ignoreXMP } else { preferNonXMP };
+        let read_only = if doing_update_from_xmp {
+            ignoreXMP
+        } else {
+            preferNonXMP
+        };
         let removable = if remove_from_xmp { removeXMP } else { 0 };
 
         // Make / Model.
@@ -833,16 +894,37 @@ impl DngXmp {
         self.sync_string(XMP_NS_TIFF, "Model", &mut exif.model, read_only + removable);
 
         // Software / Artist.
-        self.sync_string(XMP_NS_XMP, "CreatorTool", &mut exif.software, read_only + removable);
-        self.sync_string(XMP_NS_DC, "creator", &mut exif.artist, read_only + removable);
+        self.sync_string(
+            XMP_NS_XMP,
+            "CreatorTool",
+            &mut exif.software,
+            read_only + removable,
+        );
+        self.sync_string(
+            XMP_NS_DC,
+            "creator",
+            &mut exif.artist,
+            read_only + removable,
+        );
 
         // Copyright.
-        self.sync_string(XMP_NS_DC, "rights", &mut exif.copyright, read_only + removable);
+        self.sync_string(
+            XMP_NS_DC,
+            "rights",
+            &mut exif.copyright,
+            read_only + removable,
+        );
 
         // Image description.
-        self.sync_string_via(XMP_NS_DC, "description", &mut exif.image_description, read_only + removable, |s| {
-            s.set_line_endings_to_new_lines();
-        });
+        self.sync_string_via(
+            XMP_NS_DC,
+            "description",
+            &mut exif.image_description,
+            read_only + removable,
+            |s| {
+                s.set_line_endings_to_new_lines();
+            },
+        );
 
         // Exposure time / shutter speed.
         self.sync_urational_pair(
@@ -859,7 +941,12 @@ impl DngXmp {
         );
 
         // F number / aperture.
-        self.sync_urational_pair(XMP_NS_EXIF, "FNumber", &mut exif.fnumber, read_only + removable);
+        self.sync_urational_pair(
+            XMP_NS_EXIF,
+            "FNumber",
+            &mut exif.fnumber,
+            read_only + removable,
+        );
         self.sync_urational_pair(
             XMP_NS_EXIF,
             "ApertureValue",
@@ -886,15 +973,35 @@ impl DngXmp {
             &mut exif.max_aperture_value,
             read_only,
         );
-        self.sync_uint32_pair(XMP_NS_EXIF, "ExposureProgram", &mut exif.exposure_program, read_only);
-        self.sync_uint32_pair(XMP_NS_EXIF, "MeteringMode", &mut exif.metering_mode, read_only);
-        self.sync_uint32_pair(XMP_NS_EXIF, "LightSource", &mut exif.light_source, read_only);
+        self.sync_uint32_pair(
+            XMP_NS_EXIF,
+            "ExposureProgram",
+            &mut exif.exposure_program,
+            read_only,
+        );
+        self.sync_uint32_pair(
+            XMP_NS_EXIF,
+            "MeteringMode",
+            &mut exif.metering_mode,
+            read_only,
+        );
+        self.sync_uint32_pair(
+            XMP_NS_EXIF,
+            "LightSource",
+            &mut exif.light_source,
+            read_only,
+        );
 
         // Flash: struct with Fired/etc.; synced via SyncFlash semantics.
         self.sync_flash(&mut exif.flash, &mut exif.flash_mask, read_only);
 
         // Focal lengths / subject distance.
-        self.sync_urational_pair(XMP_NS_EXIF, "FocalLength", &mut exif.focal_length, read_only);
+        self.sync_urational_pair(
+            XMP_NS_EXIF,
+            "FocalLength",
+            &mut exif.focal_length,
+            read_only,
+        );
         self.sync_urational_pair(
             XMP_NS_EXIF,
             "DigitalZoomRatio",
@@ -917,19 +1024,44 @@ impl DngXmp {
         );
 
         // Scene/raster flags.
-        self.sync_uint32_pair(XMP_NS_EXIF, "SensingMethod", &mut exif.sensing_method, read_only);
+        self.sync_uint32_pair(
+            XMP_NS_EXIF,
+            "SensingMethod",
+            &mut exif.sensing_method,
+            read_only,
+        );
         self.sync_uint32_pair(XMP_NS_EXIF, "FileSource", &mut exif.file_source, read_only);
         self.sync_uint32_pair(XMP_NS_EXIF, "SceneType", &mut exif.scene_type, read_only);
-        self.sync_uint32_pair(XMP_NS_EXIF, "CustomRendered", &mut exif.custom_rendered, read_only);
-        self.sync_uint32_pair(XMP_NS_EXIF, "ExposureMode", &mut exif.exposure_mode, read_only);
-        self.sync_uint32_pair(XMP_NS_EXIF, "WhiteBalance", &mut exif.white_balance, read_only);
+        self.sync_uint32_pair(
+            XMP_NS_EXIF,
+            "CustomRendered",
+            &mut exif.custom_rendered,
+            read_only,
+        );
+        self.sync_uint32_pair(
+            XMP_NS_EXIF,
+            "ExposureMode",
+            &mut exif.exposure_mode,
+            read_only,
+        );
+        self.sync_uint32_pair(
+            XMP_NS_EXIF,
+            "WhiteBalance",
+            &mut exif.white_balance,
+            read_only,
+        );
         self.sync_uint32_pair(
             XMP_NS_EXIF,
             "SceneCaptureType",
             &mut exif.scene_capture_type,
             read_only,
         );
-        self.sync_uint32_pair(XMP_NS_EXIF, "GainControl", &mut exif.gain_control, read_only);
+        self.sync_uint32_pair(
+            XMP_NS_EXIF,
+            "GainControl",
+            &mut exif.gain_control,
+            read_only,
+        );
         self.sync_uint32_pair(XMP_NS_EXIF, "Contrast", &mut exif.contrast, read_only);
         self.sync_uint32_pair(XMP_NS_EXIF, "Saturation", &mut exif.saturation, read_only);
         self.sync_uint32_pair(XMP_NS_EXIF, "Sharpness", &mut exif.sharpness, read_only);
@@ -941,8 +1073,18 @@ impl DngXmp {
         );
 
         // Dimensions.
-        self.sync_uint32_pair(XMP_NS_EXIF, "PixelXDimension", &mut exif.pixel_x_dimension, read_only);
-        self.sync_uint32_pair(XMP_NS_EXIF, "PixelYDimension", &mut exif.pixel_y_dimension, read_only);
+        self.sync_uint32_pair(
+            XMP_NS_EXIF,
+            "PixelXDimension",
+            &mut exif.pixel_x_dimension,
+            read_only,
+        );
+        self.sync_uint32_pair(
+            XMP_NS_EXIF,
+            "PixelYDimension",
+            &mut exif.pixel_y_dimension,
+            read_only,
+        );
         self.sync_uint32_pair(
             XMP_NS_EXIF,
             "FocalLengthIn35mmFilm",
@@ -951,25 +1093,100 @@ impl DngXmp {
         );
 
         // GPS block (all under the EXIF namespace with GPS prefix).
-        self.sync_uint32_pair(XMP_NS_EXIF, "GPSVersionID", &mut exif.gps_version_id, read_only);
-        self.sync_string(XMP_NS_EXIF, "GPSLatitudeRef", &mut exif.gps_latitude_ref, read_only);
-        self.sync_urational_list(XMP_NS_EXIF, "GPSLatitude", &mut exif.gps_latitude, read_only);
-        self.sync_string(XMP_NS_EXIF, "GPSLongitudeRef", &mut exif.gps_longitude_ref, read_only);
-        self.sync_urational_list(XMP_NS_EXIF, "GPSLongitude", &mut exif.gps_longitude, read_only);
-        self.sync_uint32_pair(XMP_NS_EXIF, "GPSAltitudeRef", &mut exif.gps_altitude_ref, read_only);
-        self.sync_urational_pair(XMP_NS_EXIF, "GPSAltitude", &mut exif.gps_altitude, read_only);
-        self.sync_urational_list(XMP_NS_EXIF, "GPSTimeStamp", &mut exif.gps_time_stamp, read_only);
-        self.sync_string(XMP_NS_EXIF, "GPSSatellites", &mut exif.gps_satellites, read_only);
+        self.sync_uint32_pair(
+            XMP_NS_EXIF,
+            "GPSVersionID",
+            &mut exif.gps_version_id,
+            read_only,
+        );
+        self.sync_string(
+            XMP_NS_EXIF,
+            "GPSLatitudeRef",
+            &mut exif.gps_latitude_ref,
+            read_only,
+        );
+        self.sync_urational_list(
+            XMP_NS_EXIF,
+            "GPSLatitude",
+            &mut exif.gps_latitude,
+            read_only,
+        );
+        self.sync_string(
+            XMP_NS_EXIF,
+            "GPSLongitudeRef",
+            &mut exif.gps_longitude_ref,
+            read_only,
+        );
+        self.sync_urational_list(
+            XMP_NS_EXIF,
+            "GPSLongitude",
+            &mut exif.gps_longitude,
+            read_only,
+        );
+        self.sync_uint32_pair(
+            XMP_NS_EXIF,
+            "GPSAltitudeRef",
+            &mut exif.gps_altitude_ref,
+            read_only,
+        );
+        self.sync_urational_pair(
+            XMP_NS_EXIF,
+            "GPSAltitude",
+            &mut exif.gps_altitude,
+            read_only,
+        );
+        self.sync_urational_list(
+            XMP_NS_EXIF,
+            "GPSTimeStamp",
+            &mut exif.gps_time_stamp,
+            read_only,
+        );
+        self.sync_string(
+            XMP_NS_EXIF,
+            "GPSSatellites",
+            &mut exif.gps_satellites,
+            read_only,
+        );
         self.sync_string(XMP_NS_EXIF, "GPSStatus", &mut exif.gps_status, read_only);
-        self.sync_string(XMP_NS_EXIF, "GPSMeasureMode", &mut exif.gps_measure_mode, read_only);
+        self.sync_string(
+            XMP_NS_EXIF,
+            "GPSMeasureMode",
+            &mut exif.gps_measure_mode,
+            read_only,
+        );
         self.sync_urational_pair(XMP_NS_EXIF, "GPSDOP", &mut exif.gps_dop, read_only);
-        self.sync_string(XMP_NS_EXIF, "GPSSpeedRef", &mut exif.gps_speed_ref, read_only);
+        self.sync_string(
+            XMP_NS_EXIF,
+            "GPSSpeedRef",
+            &mut exif.gps_speed_ref,
+            read_only,
+        );
         self.sync_urational_pair(XMP_NS_EXIF, "GPSSpeed", &mut exif.gps_speed, read_only);
-        self.sync_string(XMP_NS_EXIF, "GPSTrackRef", &mut exif.gps_track_ref, read_only);
+        self.sync_string(
+            XMP_NS_EXIF,
+            "GPSTrackRef",
+            &mut exif.gps_track_ref,
+            read_only,
+        );
         self.sync_urational_pair(XMP_NS_EXIF, "GPSTrack", &mut exif.gps_track, read_only);
-        self.sync_string(XMP_NS_EXIF, "GPSImgDirectionRef", &mut exif.gps_img_direction_ref, read_only);
-        self.sync_urational_pair(XMP_NS_EXIF, "GPSImgDirection", &mut exif.gps_img_direction, read_only);
-        self.sync_string(XMP_NS_EXIF, "GPSMapDatum", &mut exif.gps_map_datum, read_only);
+        self.sync_string(
+            XMP_NS_EXIF,
+            "GPSImgDirectionRef",
+            &mut exif.gps_img_direction_ref,
+            read_only,
+        );
+        self.sync_urational_pair(
+            XMP_NS_EXIF,
+            "GPSImgDirection",
+            &mut exif.gps_img_direction,
+            read_only,
+        );
+        self.sync_string(
+            XMP_NS_EXIF,
+            "GPSMapDatum",
+            &mut exif.gps_map_datum,
+            read_only,
+        );
         self.sync_string(
             XMP_NS_EXIF,
             "GPSDestLatitudeRef",
@@ -1000,14 +1217,24 @@ impl DngXmp {
             &mut exif.gps_dest_bearing_ref,
             read_only,
         );
-        self.sync_urational_pair(XMP_NS_EXIF, "GPSDestBearing", &mut exif.gps_dest_bearing, read_only);
+        self.sync_urational_pair(
+            XMP_NS_EXIF,
+            "GPSDestBearing",
+            &mut exif.gps_dest_bearing,
+            read_only,
+        );
         self.sync_string(
             XMP_NS_EXIF,
             "GPSDestDistanceRef",
             &mut exif.gps_dest_distance_ref,
             read_only,
         );
-        self.sync_urational_pair(XMP_NS_EXIF, "GPSDestDistance", &mut exif.gps_dest_distance, read_only);
+        self.sync_urational_pair(
+            XMP_NS_EXIF,
+            "GPSDestDistance",
+            &mut exif.gps_dest_distance,
+            read_only,
+        );
         self.sync_string(
             XMP_NS_EXIF,
             "GPSProcessingMethod",
@@ -1020,8 +1247,18 @@ impl DngXmp {
             &mut exif.gps_area_information,
             read_only,
         );
-        self.sync_string(XMP_NS_EXIF, "GPSDateStamp", &mut exif.gps_date_stamp, read_only);
-        self.sync_uint32_pair(XMP_NS_EXIF, "GPSDifferential", &mut exif.gps_differential, read_only);
+        self.sync_string(
+            XMP_NS_EXIF,
+            "GPSDateStamp",
+            &mut exif.gps_date_stamp,
+            read_only,
+        );
+        self.sync_uint32_pair(
+            XMP_NS_EXIF,
+            "GPSDifferential",
+            &mut exif.gps_differential,
+            read_only,
+        );
         self.sync_urational_pair(
             XMP_NS_EXIF,
             "GPSHPositioningError",
@@ -1037,7 +1274,12 @@ impl DngXmp {
         self.sync_string(XMP_NS_EXIF_AUX, "LensID", &mut exif.lens_id, read_only);
         self.sync_string(XMP_NS_EXIF_AUX, "LensMake", &mut exif.lens_make, read_only);
         self.sync_string(XMP_NS_EXIF, "LensModel", &mut exif.lens_name, read_only);
-        self.sync_string(XMP_NS_EXIF_AUX, "LensSerialNumber", &mut exif.lens_serial_number, read_only);
+        self.sync_string(
+            XMP_NS_EXIF_AUX,
+            "LensSerialNumber",
+            &mut exif.lens_serial_number,
+            read_only,
+        );
 
         // Camera owner / firmware (EXIF 2.3).
         self.sync_string(XMP_NS_EXIF, "OwnerName", &mut exif.owner_name, read_only);
@@ -1068,7 +1310,11 @@ impl DngXmp {
                 "Flash",
                 XMP_NS_EXIF,
                 "Fired",
-                if (*flash_state & 0x1) != 0 { "True" } else { "False" },
+                if (*flash_state & 0x1) != 0 {
+                    "True"
+                } else {
+                    "False"
+                },
             );
 
             if ((*flash_mask >> 1) & 3) == 3 {
@@ -1107,7 +1353,11 @@ impl DngXmp {
                     "Flash",
                     XMP_NS_EXIF,
                     "Function",
-                    if ((*flash_state >> 5) & 0x1) != 0 { "True" } else { "False" },
+                    if ((*flash_state >> 5) & 0x1) != 0 {
+                        "True"
+                    } else {
+                        "False"
+                    },
                 );
             }
 
@@ -1117,7 +1367,11 @@ impl DngXmp {
                     "Flash",
                     XMP_NS_EXIF,
                     "RedEyeMode",
-                    if ((*flash_state >> 6) & 0x1) != 0 { "True" } else { "False" },
+                    if ((*flash_state >> 6) & 0x1) != 0 {
+                        "True"
+                    } else {
+                        "False"
+                    },
                 );
             }
         }
@@ -1164,7 +1418,13 @@ impl DngXmp {
     }
 
     /// urational field sync (single).
-    pub fn sync_urational_pair(&mut self, ns: &str, path: &str, r: &mut DngURational, options: u32) {
+    pub fn sync_urational_pair(
+        &mut self,
+        ns: &str,
+        path: &str,
+        r: &mut DngURational,
+        options: u32,
+    ) {
         self.sync_urational_via(ns, path, r, options);
     }
 
@@ -1228,7 +1488,13 @@ impl DngXmp {
 
     /// srational field sync. Exact port of `dng_xmp::Sync_srational`
     /// (dng_xmp.cpp:1834).
-    pub fn sync_srational_pair(&mut self, ns: &str, path: &str, r: &mut DngSRational, options: u32) {
+    pub fn sync_srational_pair(
+        &mut self,
+        ns: &str,
+        path: &str,
+        r: &mut DngSRational,
+        options: u32,
+    ) {
         let is_default = r.not_valid();
 
         // Sync 1: Force XMP to match non-XMP.
@@ -1861,7 +2127,10 @@ impl DngXmp {
             let b3 = exif.exif_version & 0xFF;
             let text = format!(
                 "{}{}{}{}",
-                (b0 as u8) as char, (b1 as u8) as char, (b2 as u8) as char, (b3 as u8) as char
+                (b0 as u8) as char,
+                (b1 as u8) as char,
+                (b2 as u8) as char,
+                (b3 as u8) as char
             );
             self.set(XMP_NS_EXIF, "exif:ExifVersion", &text);
         }
@@ -2001,7 +2270,8 @@ mod tests {
         // No digest in XMP -> MWG prefers XMP (i.e., IPTC fields do NOT
         // overwrite XMP values), but the digest gets recorded.
         let zero = DngFingerprint::new();
-        xmp.ingest_iptc(block.buffer(), &digest, &zero, false).unwrap();
+        xmp.ingest_iptc(block.buffer(), &digest, &zero, false)
+            .unwrap();
 
         assert_eq!(xmp.get_iptc_digest(), digest);
     }

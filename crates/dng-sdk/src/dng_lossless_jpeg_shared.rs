@@ -20,13 +20,12 @@
 //! (Thomas G. Lane / Brian C. Smith / Kongji Huang), as in the original.
 
 use dng_core::dng_exceptions::bad_format;
+use dng_core::dng_stream::DngStream;
 use dng_core::dng_tags::{
-    M_APP0, M_DHT, M_DQT, M_DRI, M_EOI, M_JPG, M_RST0, M_RST7, M_SOF0, M_SOF1, M_SOF10,
-    M_SOF11, M_SOF13, M_SOF14, M_SOF15, M_SOF2, M_SOF3, M_SOF5, M_SOF6, M_SOF7, M_SOF9, M_SOI,
-    M_SOS, M_TEM,
+    M_APP0, M_DHT, M_DQT, M_DRI, M_EOI, M_JPG, M_RST0, M_RST7, M_SOF0, M_SOF1, M_SOF10, M_SOF11,
+    M_SOF13, M_SOF14, M_SOF15, M_SOF2, M_SOF3, M_SOF5, M_SOF6, M_SOF7, M_SOF9, M_SOI, M_SOS, M_TEM,
 };
 use dng_core::dng_types::{int16, int32, int64, int8, uint16, uint32, uint64, uint8};
-use dng_core::dng_stream::DngStream;
 use dng_core::{DngError, DngResult};
 
 use crate::dng_lossless_jpeg::DngSpooler;
@@ -869,7 +868,6 @@ impl<'s, 'a, S: DngSpooler + ?Sized> LosslessDecoder<'s, 'a, S> {
         col * self.comps_in_scan_stride + comp
     }
 
-
     // -- bit buffer -------------------------------------------------------------
 
     /// Load up the bit buffer with at least `nbits`; process any stuffed
@@ -1211,11 +1209,9 @@ impl<'s, 'a, S: DngSpooler + ?Sized> LosslessDecoder<'s, 'a, S> {
         // Canon sRAW support and Sony sRAW.
 
         if qSupportCanon_sRAW && qSupportSony_sRAW {
-            let h2v1 = self.comp_info[0].h_samp_factor == 2
-                && self.comp_info[0].v_samp_factor == 1;
+            let h2v1 = self.comp_info[0].h_samp_factor == 2 && self.comp_info[0].v_samp_factor == 1;
 
-            let h2v2 = self.comp_info[0].h_samp_factor == 2
-                && self.comp_info[0].v_samp_factor == 2;
+            let h2v2 = self.comp_info[0].h_samp_factor == 2 && self.comp_info[0].v_samp_factor == 2;
 
             if h2v1 {
                 return self.decode_image_h2v1(ht, num_col, num_row, comps_in_scan);
@@ -1473,7 +1469,11 @@ impl<'s, 'a, S: DngSpooler + ?Sized> LosslessDecoder<'s, 'a, S> {
                 col += 2;
             }
 
-            let cur_snapshot = if cur_is_a { row_a.clone() } else { row_b.clone() };
+            let cur_snapshot = if cur_is_a {
+                row_a.clone()
+            } else {
+                row_b.clone()
+            };
 
             self.pm_put_row(&cur_snapshot, comps_in_scan as int32, num_col as int32)?;
 
@@ -1852,7 +1852,12 @@ impl<'s, 'a> LosslessEncoder<'s, 'a> {
             src_row_step,
             src_col_step,
             stream,
-            huff_table: [HuffmanTable::new(), HuffmanTable::new(), HuffmanTable::new(), HuffmanTable::new()],
+            huff_table: [
+                HuffmanTable::new(),
+                HuffmanTable::new(),
+                HuffmanTable::new(),
+                HuffmanTable::new(),
+            ],
             freq_count: [[0; 257]; 4],
             huff_put_buffer: 0,
             huff_put_bits: 0,
@@ -1987,7 +1992,10 @@ impl<'s, 'a> LosslessEncoder<'s, 'a> {
 
         let (co, si) = {
             let t = &self.huff_table[dctbl];
-            (t.ehufco[nbits as usize] as int32, t.ehufsi[nbits as usize] as int32)
+            (
+                t.ehufco[nbits as usize] as int32,
+                t.ehufsi[nbits as usize] as int32,
+            )
         };
 
         self.emit_bits(co, si)?;
@@ -2060,7 +2068,10 @@ impl<'s, 'a> LosslessEncoder<'s, 'a> {
 
         let (co, si) = {
             let t = &self.huff_table[dctbl];
-            (t.ehufco[nbits as usize] as uint64, t.ehufsi[nbits as usize] as int32)
+            (
+                t.ehufco[nbits as usize] as uint64,
+                t.ehufsi[nbits as usize] as int32,
+            )
         };
 
         bit_buffer <<= si;
@@ -2115,8 +2126,16 @@ impl<'s, 'a> LosslessEncoder<'s, 'a> {
                     let diff0 = (pixel0 - pred0) as int16;
                     let diff1 = (pixel1 - pred1) as int16;
 
-                    Self::count_one_diff(&self.num_bits_table, diff0 as int32, &mut self.freq_count[0]);
-                    Self::count_one_diff(&self.num_bits_table, diff1 as int32, &mut self.freq_count[1]);
+                    Self::count_one_diff(
+                        &self.num_bits_table,
+                        diff0 as int32,
+                        &mut self.freq_count[0],
+                    );
+                    Self::count_one_diff(
+                        &self.num_bits_table,
+                        diff1 as int32,
+                        &mut self.freq_count[1],
+                    );
 
                     pred0 = pixel0;
                     pred1 = pixel1;
@@ -2131,7 +2150,11 @@ impl<'s, 'a> LosslessEncoder<'s, 'a> {
                         let diff = (pixel - predictor[channel as usize]) as int16;
 
                         let ch = channel as usize;
-                        Self::count_one_diff(&self.num_bits_table, diff as int32, &mut self.freq_count[ch]);
+                        Self::count_one_diff(
+                            &self.num_bits_table,
+                            diff as int32,
+                            &mut self.freq_count[ch],
+                        );
 
                         predictor[channel as usize] = pixel;
                     }
@@ -2548,5 +2571,3 @@ impl<'s, 'a> LosslessEncoder<'s, 'a> {
         Ok(())
     }
 }
-
-

@@ -121,5 +121,7 @@ pub fn write_u32_spec(w: &mut BitWriter, specs: [U32Spec; 4], value: u32) -> Res
             return Ok(());
         }
     }
-    Err(JxlError::Encode(format!("value {value} out of range for U32 spec")))
+    Err(JxlError::Encode(format!(
+        "value {value} out of range for U32 spec"
+    )))
 }

@@ -63,7 +63,10 @@ fn gradient_u8(width: u32, height: u32, channels: u32) -> JxlImage {
 fn roundtrip_u8_rgb_solid_small() {
     let img = solid_u8(8, 8, 3, [200, 30, 10, 0]);
     let dec = encode_decode(&img, &JxlEncodeOptions::default());
-    assert_eq!((dec.width, dec.height, dec.channels, dec.bits), (8, 8, 3, 8));
+    assert_eq!(
+        (dec.width, dec.height, dec.channels, dec.bits),
+        (8, 8, 3, 8)
+    );
     assert_eq!(dec.data, img.data, "solid color must be bit-exact");
     assert!(!dec.is_float);
 }
@@ -93,7 +96,14 @@ fn roundtrip_u8_rgba() {
 
 #[test]
 fn roundtrip_u8_single_pixel_and_nonmultiple() {
-    for (w, h) in [(1u32, 1u32), (3, 5), (255, 255), (256, 256), (257, 255), (255, 257)] {
+    for (w, h) in [
+        (1u32, 1u32),
+        (3, 5),
+        (255, 255),
+        (256, 256),
+        (257, 255),
+        (255, 257),
+    ] {
         let img = gradient_u8(w, h, 3);
         let dec = encode_decode(&img, &JxlEncodeOptions::default());
         assert_eq!(dec.data, img.data, "{w}x{h} must round-trip bit-exactly");
@@ -107,7 +117,10 @@ fn roundtrip_u8_rgb_larger_than_one_group() {
     let img = gradient_u8(512, 300, 3);
     let dec = encode_decode(&img, &JxlEncodeOptions::default());
     assert_eq!((dec.width, dec.height), (512, 300));
-    assert_eq!(dec.data, img.data, "multi-group image must round-trip bit-exactly");
+    assert_eq!(
+        dec.data, img.data,
+        "multi-group image must round-trip bit-exactly"
+    );
 }
 
 #[test]
@@ -166,7 +179,8 @@ fn container_with_exif_xmp_icc_roundtrip() {
     // The EXIF TIFF block (without the 4-byte offset field; encode_jxl adds
     // the JXL-required zero offset prefix, matching kNumLeadingZeroBytesForEXIF).
     let exif: Vec<u8> = b"II*\0fake-tiff".to_vec();
-    let xmp = b"<?xpacket begin='' id='W5M0MpCehiHzreSzNTczkc9d'?><x:xmpmeta/></x:xmpmeta>".to_vec();
+    let xmp =
+        b"<?xpacket begin='' id='W5M0MpCehiHzreSzNTczkc9d'?><x:xmpmeta/></x:xmpmeta>".to_vec();
     let icc = vec![0xABu8; 132];
 
     let opts = JxlEncodeOptions {
@@ -178,7 +192,10 @@ fn container_with_exif_xmp_icc_roundtrip() {
     let encoded = encode_jxl(&img, &opts).unwrap();
 
     // Container form.
-    assert!(container::is_container(&encoded), "metadata forces container form");
+    assert!(
+        container::is_container(&encoded),
+        "metadata forces container form"
+    );
 
     // The box carries the 4-byte zero offset prefix (kNumLeadingZeroBytesForEXIF).
     let exif_boxed: Vec<u8> = [0u8; 4].into_iter().chain(exif.iter().copied()).collect();
@@ -211,7 +228,10 @@ fn vardct_container_with_exif_xmp_icc_roundtrip() {
         ..JxlEncodeOptions::default()
     };
     let encoded = encode_jxl(&img, &opts).unwrap();
-    assert!(container::is_container(&encoded), "VarDCT with metadata must emit container");
+    assert!(
+        container::is_container(&encoded),
+        "VarDCT with metadata must emit container"
+    );
 
     let exif_boxed: Vec<u8> = [0u8; 4].into_iter().chain(exif.iter().copied()).collect();
     let info = jxl_image_info(&encoded).unwrap();
@@ -385,7 +405,9 @@ fn real_world_sample() {
     assert!(info.width > 0 && info.height > 0);
     let dec = decode_jxl(&bytes).expect("decode real sample");
     assert_eq!((dec.width, dec.height), (info.width, info.height));
-    let expected_len = dec.width as usize * dec.height as usize * dec.channels as usize
+    let expected_len = dec.width as usize
+        * dec.height as usize
+        * dec.channels as usize
         * (dec.bits as usize / 8).max(1);
     assert_eq!(dec.data.len(), expected_len);
 }

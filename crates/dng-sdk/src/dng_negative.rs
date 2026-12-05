@@ -44,36 +44,36 @@
 //     provides the decoder — the surrounding negative-side bookkeeping is
 //     fully ported.
 
-use dng_core::{
-    dngVersion_1_4_0_0, dngVersion_1_7_1_0, dngVersion_None, max_int32, max_real64, min_int32,
-    min_real64, pin_real64, pin_uint16, program_error, round_int32_f64, round_uint32_f64,
-    DngDateTimeInfo, DngError, DngFingerprint, DngHost, DngMatrix, DngMatrix3by3,
-    DngOrientation, DngPoint, DngRect, DngResult, DngSRational, DngStream, DngString,
-    DngURational, DngVector, ImageRef, int32, real64, uint16, uint32, uint64,
-};
 use dng_core::dng_area_task::DngAreaTask;
 use dng_core::dng_fingerprint::{md5_digest, DngMd5Printer, DngMd5PrinterStream};
 use dng_core::dng_image::DngImage;
 use dng_core::dng_pixel_buffer::DngPixelBuffer;
 use dng_core::dng_sdk_limits::{
-    kMaxColorPlanes, kMaxMaskedAreas, kMaxStage3BlackLevelNormalized, kMaxSemanticMasks,
+    kMaxColorPlanes, kMaxMaskedAreas, kMaxSemanticMasks, kMaxStage3BlackLevelNormalized,
 };
 use dng_core::dng_simple_image::DngSimpleImage;
-use dng_core::dng_tag_types::{tag_type_size, ttByte, ttFloat, ttLong, ttShort, ttHalfFloat };
+use dng_core::dng_tag_types::{tag_type_size, ttByte, ttFloat, ttHalfFloat, ttLong, ttShort};
+use dng_core::dng_tag_values::{ccJXL, pcInterleaved, piLinearRaw};
 use dng_core::dng_tag_values::{
-    colorKeyBlue, colorKeyCyan, colorKeyGreen, colorKeyMaxEnum, colorKeyMagenta, colorKeyRed,
+    colorKeyBlue, colorKeyCyan, colorKeyGreen, colorKeyMagenta, colorKeyMaxEnum, colorKeyRed,
     colorKeyYellow, crSceneReferred, depthFormatUnknown, depthMeasureUnknown, depthUnitsUnknown,
     sfFloatingPoint,
 };
-use dng_core::dng_tag_values::{ccJXL, piLinearRaw, pcInterleaved};
 use dng_core::dng_utils::{histogram_area, DngDither, DngImageSequenceInfo, DngImageStats};
-use dng_core::{DngXyCoord, kDNGStreamInvalidOffset};
+use dng_core::{
+    dngVersion_1_4_0_0, dngVersion_1_7_1_0, dngVersion_None, int32, max_int32, max_real64,
+    min_int32, min_real64, pin_real64, pin_uint16, program_error, real64, round_int32_f64,
+    round_uint32_f64, uint16, uint32, uint64, DngDateTimeInfo, DngError, DngFingerprint, DngHost,
+    DngMatrix, DngMatrix3by3, DngOrientation, DngPoint, DngRect, DngResult, DngSRational,
+    DngStream, DngString, DngURational, DngVector, ImageRef,
+};
+use dng_core::{kDNGStreamInvalidOffset, DngXyCoord};
 
 use crate::dng_big_table::{DngBigTableDictionary, DngBigTableGroupIndex, DngBigTableIndex};
 use crate::dng_camera_profile::{
-    has_profile_group_prefix, split_camera_profile_name, strip_profile_group_prefix,
-    DngCameraProfile, DngCameraProfileGroupSelector, DngCameraProfileId,
-    DngCameraProfileMetadata, DngProfileMetadataList, kProfileName_Embedded,
+    has_profile_group_prefix, kProfileName_Embedded, split_camera_profile_name,
+    strip_profile_group_prefix, DngCameraProfile, DngCameraProfileGroupSelector,
+    DngCameraProfileId, DngCameraProfileMetadata, DngProfileMetadataList,
 };
 use crate::dng_exif::DngExif;
 use crate::dng_info::DngInfo;
@@ -83,11 +83,8 @@ use crate::dng_mosaic_info::DngMosaicInfo;
 use crate::dng_noise_profile::DngNoiseProfile;
 use crate::dng_opcode_list::DngOpcodeList;
 use crate::dng_xmp::DngXmp;
-use dng_core::dng_tags::{
-    tcResolutionUnit, tcIPTC_NAA,
-};
+use dng_core::dng_tags::{tcIPTC_NAA, tcResolutionUnit};
 use dng_core::uint8;
-
 
 // ---------------------------------------------------------------------------
 // dng_resolution (dng_image_writer.h:42 — see module PORT-NOTE).
@@ -500,11 +497,11 @@ impl DngMetadata {
         thumbnail: Option<&[uint8]>,
         num_leading_zero_bytes: uint32,
     ) -> DngResult<Vec<uint8>> {
-        use dng_core::dng_tiff_directory::{DngTiffDirectory, TagUint16, TagUint32, TagURational};
         use dng_core::dng_tags::{
-            tcArtist, tcDateTime, tcExifIFD, tcExposureTime, tcFNumber, tcISOSpeedRatings,
-            tcMake, tcModel, tcSoftware, tcXResolution, tcYResolution,
+            tcArtist, tcDateTime, tcExifIFD, tcExposureTime, tcFNumber, tcISOSpeedRatings, tcMake,
+            tcModel, tcSoftware, tcXResolution, tcYResolution,
         };
+        use dng_core::dng_tiff_directory::{DngTiffDirectory, TagURational, TagUint16, TagUint32};
 
         let mut stream = dng_core::dng_memory_stream::DngMemoryStream::new().stream();
 
@@ -536,12 +533,14 @@ impl DngMetadata {
         // Optionally include IPTC block.
 
         if include_iptc && self.iptc_length() != 0 {
-            main_ifd.add(Box::new(dng_core::dng_tiff_directory::TagOwnedDataPtr::new(
-                tcIPTC_NAA as uint16,
-                dng_core::dng_tag_types::ttUndefined as uint16,
-                self.iptc_length(),
-                std::sync::Arc::new(self.iptc_data().unwrap().to_vec()),
-            )));
+            main_ifd.add(Box::new(
+                dng_core::dng_tiff_directory::TagOwnedDataPtr::new(
+                    tcIPTC_NAA as uint16,
+                    dng_core::dng_tag_types::ttUndefined as uint16,
+                    self.iptc_length(),
+                    std::sync::Arc::new(self.iptc_data().unwrap().to_vec()),
+                ),
+            ));
         }
 
         // Core IFD0 tags from the EXIF struct.
@@ -632,30 +631,19 @@ impl DngMetadata {
         let mut thumb_offset_and_data: Option<(uint32, uint32)> = None;
 
         if let Some(thumb) = thumbnail {
+            use dng_core::dng_tag_values::ccOldJPEG;
             use dng_core::dng_tags::{
                 tcCompression, tcJPEGInterchangeFormat, tcJPEGInterchangeFormatLength,
             };
-            use dng_core::dng_tag_values::ccOldJPEG;
 
             thumb_ifd.add(Box::new(TagUint16::new(
                 tcCompression as uint16,
                 ccOldJPEG as uint16,
             )));
 
-            thumb_ifd.add(Box::new(TagURational::new(
-                tcXResolution as uint16,
-                72,
-                1,
-            )));
-            thumb_ifd.add(Box::new(TagURational::new(
-                tcYResolution as uint16,
-                72,
-                1,
-            )));
-            thumb_ifd.add(Box::new(TagUint16::new(
-                tcResolutionUnit as uint16,
-                2,
-            ))); // ruInch
+            thumb_ifd.add(Box::new(TagURational::new(tcXResolution as uint16, 72, 1)));
+            thumb_ifd.add(Box::new(TagURational::new(tcYResolution as uint16, 72, 1)));
+            thumb_ifd.add(Box::new(TagUint16::new(tcResolutionUnit as uint16, 2))); // ruInch
 
             let thumb_len = thumb.len() as uint32;
 
@@ -696,10 +684,18 @@ impl DngMetadata {
 
             // Write the IFDs.
 
-            main_ifd.put(&mut stream, dng_core::dng_tiff_directory::OffsetsBase::offsetsRelativeToStream, 0)?;
+            main_ifd.put(
+                &mut stream,
+                dng_core::dng_tiff_directory::OffsetsBase::offsetsRelativeToStream,
+                0,
+            )?;
 
             if let Some((_offset, _len)) = thumb_offset_and_data {
-                thumb_ifd.put(&mut stream, dng_core::dng_tiff_directory::OffsetsBase::offsetsRelativeToStream, 0)?;
+                thumb_ifd.put(
+                    &mut stream,
+                    dng_core::dng_tiff_directory::OffsetsBase::offsetsRelativeToStream,
+                    0,
+                )?;
 
                 stream.put(thumbnail.unwrap())?;
             }
@@ -825,12 +821,9 @@ impl DngMetadata {
 
         let block: Vec<uint8> = self.iptc_data().unwrap_or(&[]).to_vec();
 
-        let parsed_iptc = self.xmp.ingest_iptc(
-            &block,
-            &iptc_digest,
-            &legacy_digest,
-            xmp_is_newer,
-        );
+        let parsed_iptc = self
+            .xmp
+            .ingest_iptc(&block, &iptc_digest, &legacy_digest, xmp_is_newer);
 
         if let Ok(iptc) = parsed_iptc {
             // The parsed IPTC values feed SyncIPTC via the block itself; the
@@ -839,7 +832,8 @@ impl DngMetadata {
             let _ = iptc;
         }
 
-        self.xmp.sync_exif(&mut self.exif, self.original_exif.as_ref(), false, false);
+        self.xmp
+            .sync_exif(&mut self.exif, self.original_exif.as_ref(), false, false);
 
         let xmp_in_sidecar = self.xmp_in_sidecar;
         let has_base = self.has_base_orientation;
@@ -1025,7 +1019,10 @@ pub fn dual_parse_xmp(
 
                 if search >= ns_length + 1
                     && &block_data[search - ns_length..search] == ns
-                    && matches!(block_data[search - ns_length - 1], b' ' | b'\t' | b'\n' | b'\r')
+                    && matches!(
+                        block_data[search - ns_length - 1],
+                        b' ' | b'\t' | b'\n' | b'\r'
+                    )
                     && search + 6 + 32 + 2 < block_data.len()
                     && &block_data[search + 6 + 32..search + 6 + 32 + 2] == b"=\""
                 {
@@ -1071,8 +1068,7 @@ pub fn dual_parse_xmp(
 
                     // Find termination
 
-                    if let Some(end_found) = find_subslice(&block_data[data_start..], &end_string)
-                    {
+                    if let Some(end_found) = find_subslice(&block_data[data_start..], &end_string) {
                         let data_bytes = end_found;
 
                         entries.push(TableEntry {
@@ -1599,12 +1595,7 @@ impl DngJxlUseCase {
     /// `dng-jxl` crate maps distance 0 to its lossless modular path and
     /// nonzero distances to approximate quality (see dng-jxl
     /// PORTING_NOTES).
-    pub fn encode_settings(
-        &self,
-        is_float: bool,
-        width: uint32,
-        height: uint32,
-    ) -> (u8, f32) {
+    pub fn encode_settings(&self, is_float: bool, width: uint32, height: uint32) -> (u8, f32) {
         let effort = 7;
 
         match self {
@@ -1620,28 +1611,28 @@ impl DngJxlUseCase {
                     || (width as uint64 * height as uint64) >= 5_000_000;
 
                 let distance = if is_float {
-                    if use_higher_quality { 1.0 } else { 2.0 }
+                    if use_higher_quality {
+                        1.0
+                    } else {
+                        2.0
+                    }
                 } else {
-                    if use_higher_quality { 0.5 } else { 1.0 }
+                    if use_higher_quality {
+                        0.5
+                    } else {
+                        1.0
+                    }
                 };
 
                 (effort, distance)
             }
-            DngJxlUseCase::EnhancedImage => {
-                (effort, if is_float { 0.5 } else { 0.01 })
-            }
-            DngJxlUseCase::MergeResults => {
-                (effort, if is_float { 0.5 } else { 0.1 })
-            }
-            DngJxlUseCase::Transparency => {
-                (effort, if is_float { 1.0 } else { 0.0 })
-            }
+            DngJxlUseCase::EnhancedImage => (effort, if is_float { 0.5 } else { 0.01 }),
+            DngJxlUseCase::MergeResults => (effort, if is_float { 0.5 } else { 0.1 }),
+            DngJxlUseCase::Transparency => (effort, if is_float { 1.0 } else { 0.0 }),
             DngJxlUseCase::LosslessTransparency => (effort, 0.0),
             DngJxlUseCase::Depth => (effort, 0.5),
             DngJxlUseCase::LosslessDepth => (effort, 0.0),
-            DngJxlUseCase::SemanticMask => {
-                (effort, if is_float { 0.5 } else { 0.1 })
-            }
+            DngJxlUseCase::SemanticMask => (effort, if is_float { 0.5 } else { 0.1 }),
             DngJxlUseCase::LosslessSemanticMask => (effort, 0.0),
         }
     }
@@ -1710,9 +1701,7 @@ pub(crate) fn encode_jxl_image(
 
     let bits = if is_float { 32 } else { ifd.bits_per_sample[0] };
 
-    let mut write_tile = |tile_index: uint32,
-                          stream: &mut DngStream<'static>|
-     -> DngResult<()> {
+    let mut write_tile = |tile_index: uint32, stream: &mut DngStream<'static>| -> DngResult<()> {
         let col = tile_index % tiles_across;
         let row = tile_index / tiles_across;
 
@@ -1740,8 +1729,12 @@ pub(crate) fn encode_jxl_image(
 
         let samples: Vec<uint8> = match &buffer.data {
             dng_core::dng_pixel_buffer::PixelData::U8(v) => v.clone(),
-            dng_core::dng_pixel_buffer::PixelData::U16(v) => v.iter().flat_map(|x| x.to_le_bytes()).collect(),
-            dng_core::dng_pixel_buffer::PixelData::F32(v) => v.iter().flat_map(|x| x.to_le_bytes()).collect(),
+            dng_core::dng_pixel_buffer::PixelData::U16(v) => {
+                v.iter().flat_map(|x| x.to_le_bytes()).collect()
+            }
+            dng_core::dng_pixel_buffer::PixelData::F32(v) => {
+                v.iter().flat_map(|x| x.to_le_bytes()).collect()
+            }
             _ => return Err(dng_core::dng_exceptions::bad_format()),
         };
 
@@ -1764,9 +1757,8 @@ pub(crate) fn encode_jxl_image(
             icc: None,
         };
 
-        let encoded = dng_jxl::encode_jxl(&jxl_image, &opts).map_err(|e| {
-            DngError::Unsupported(format!("JXL encode failed: {e}"))
-        })?;
+        let encoded = dng_jxl::encode_jxl(&jxl_image, &opts)
+            .map_err(|e| DngError::Unsupported(format!("JXL encode failed: {e}")))?;
 
         stream.put(&encoded)?;
 
@@ -1777,7 +1769,6 @@ pub(crate) fn encode_jxl_image(
 
     Ok(lossy_image)
 }
-
 
 impl DngNegative {
     /// `dng_negative::Make (host)` + `Initialize ()` — the NEGATIVE_API.md
@@ -2342,8 +2333,10 @@ impl DngNegative {
         let l = round_int32_f64(self.default_crop_origin_h.as_real64() * self.raw_to_full_scale_h);
         let t = round_int32_f64(self.default_crop_origin_v.as_real64() * self.raw_to_full_scale_v);
 
-        let r = l + round_int32_f64(self.default_crop_size_h.as_real64() * self.raw_to_full_scale_h);
-        let b = t + round_int32_f64(self.default_crop_size_v.as_real64() * self.raw_to_full_scale_v);
+        let r =
+            l + round_int32_f64(self.default_crop_size_h.as_real64() * self.raw_to_full_scale_h);
+        let b =
+            t + round_int32_f64(self.default_crop_size_v.as_real64() * self.raw_to_full_scale_v);
 
         let mut result = DngRect::from_corners(t, l, b, r);
 
@@ -2865,7 +2858,10 @@ impl DngNegative {
 
     /// `ProfileByIndex (index)`.
     pub fn profile_by_index(&self, index: uint32) -> &DngCameraProfile {
-        debug_assert!(index < self.profile_count(), "Invalid index for ProfileByIndex");
+        debug_assert!(
+            index < self.profile_count(),
+            "Invalid index for ProfileByIndex"
+        );
 
         &self.camera_profiles[index as usize]
     }
@@ -3223,12 +3219,7 @@ impl DngNegative {
 
             buffer.area = tile;
 
-            img.get(
-                &mut buffer,
-                dng_core::dng_image::EdgeOption::EdgeNone,
-                0,
-                0,
-            )?;
+            img.get(&mut buffer, dng_core::dng_image::EdgeOption::EdgeNone, 0, 0)?;
 
             let count = (tile.h() as usize)
                 * (buffer.row_step.unsigned_abs() as usize)
@@ -3496,8 +3487,7 @@ impl DngNegative {
             // smaller.  We cannot use it if there is a transparency mask,
             // since that is not included in the RawLossyCompressedImageDigest.
 
-            if self.raw_lossy_compressed_image.is_some() && self.raw_transparency_mask().is_none()
-            {
+            if self.raw_lossy_compressed_image.is_some() && self.raw_transparency_mask().is_none() {
                 self.find_raw_lossy_compressed_image_digest(host)?;
 
                 put(&mut printer, &self.raw_lossy_compressed_image_digest.data)?;
@@ -3835,7 +3825,8 @@ impl DngNegative {
 
     /// `ResetXMPSidecarNewer (newXMP, inSidecar, isNewer)`.
     pub fn reset_xmp_sidecar_newer(&mut self, new_xmp: DngXmp, in_sidecar: bool, is_newer: bool) {
-        self.metadata.reset_xmp_sidecar_newer(new_xmp, in_sidecar, is_newer);
+        self.metadata
+            .reset_xmp_sidecar_newer(new_xmp, in_sidecar, is_newer);
     }
 
     /// `HaveValidEmbeddedXMP ()`.
@@ -4097,21 +4088,36 @@ impl DngNegative {
     pub fn set_rgb(&mut self) {
         self.set_color_channels(3);
 
-        self.set_color_keys(colorKeyRed as uint8, colorKeyGreen as uint8, colorKeyBlue as uint8, colorKeyMaxEnum as uint8);
+        self.set_color_keys(
+            colorKeyRed as uint8,
+            colorKeyGreen as uint8,
+            colorKeyBlue as uint8,
+            colorKeyMaxEnum as uint8,
+        );
     }
 
     /// `SetCMY ()`.
     pub fn set_cmy(&mut self) {
         self.set_color_channels(3);
 
-        self.set_color_keys(colorKeyCyan as uint8, colorKeyMagenta as uint8, colorKeyYellow as uint8, colorKeyMaxEnum as uint8);
+        self.set_color_keys(
+            colorKeyCyan as uint8,
+            colorKeyMagenta as uint8,
+            colorKeyYellow as uint8,
+            colorKeyMaxEnum as uint8,
+        );
     }
 
     /// `SetGMCY ()`.
     pub fn set_gmcy(&mut self) {
         self.set_color_channels(4);
 
-        self.set_color_keys(colorKeyGreen as uint8, colorKeyMagenta as uint8, colorKeyCyan as uint8, colorKeyYellow as uint8);
+        self.set_color_keys(
+            colorKeyGreen as uint8,
+            colorKeyMagenta as uint8,
+            colorKeyCyan as uint8,
+            colorKeyYellow as uint8,
+        );
     }
 
     /// `SetBayerMosaic (phase)` (dng_negative.cpp:2957).
@@ -4261,7 +4267,10 @@ impl DngNegative {
             info.cfa_pattern[5][4] = color2;
             info.cfa_pattern[5][5] = color1;
 
-            debug_assert!(phase < pat_size * pat_size, "Bad phase in SetFujiMosaic6x6.");
+            debug_assert!(
+                phase < pat_size * pat_size,
+                "Bad phase in SetFujiMosaic6x6."
+            );
 
             if phase > 0 {
                 let temp = info.clone();
@@ -4401,10 +4410,7 @@ impl DngNegative {
 
         self.set_default_crop_size(raw_ifd.default_crop_size_h, raw_ifd.default_crop_size_v);
 
-        self.set_default_crop_origin(
-            raw_ifd.default_crop_origin_h,
-            raw_ifd.default_crop_origin_v,
-        );
+        self.set_default_crop_origin(raw_ifd.default_crop_origin_h, raw_ifd.default_crop_origin_v);
 
         // Default user crop rectangle.
 
@@ -4665,11 +4671,8 @@ impl DngNegative {
             if host.keep_original_file() {
                 let count = shared.original_raw_file_data_count;
 
-                let data = stream_get_at(
-                    stream,
-                    shared.original_raw_file_data_offset,
-                    count as usize,
-                )?;
+                let data =
+                    stream_get_at(stream, shared.original_raw_file_data_offset, count as usize)?;
 
                 let mut block = dng_core::DngMemoryBlock::new(count)?;
                 block.buffer_mut().copy_from_slice(&data);
@@ -4805,12 +4808,8 @@ impl DngNegative {
 
             self.set_raw_default_scale();
 
-            if enhanced_ifd.default_scale_h.is_valid() && enhanced_ifd.default_scale_v.is_valid()
-            {
-                self.set_default_scale(
-                    enhanced_ifd.default_scale_h,
-                    enhanced_ifd.default_scale_v,
-                );
+            if enhanced_ifd.default_scale_h.is_valid() && enhanced_ifd.default_scale_v.is_valid() {
+                self.set_default_scale(enhanced_ifd.default_scale_h, enhanced_ifd.default_scale_v);
             }
 
             // Best quality scale.
@@ -4887,8 +4886,7 @@ impl DngNegative {
                     let position = shared.maker_note_offset + info.tiff_block_original_offset
                         - info.tiff_block_offset;
 
-                    let data =
-                        stream_get_at(stream, position, shared.maker_note_count as usize)?;
+                    let data = stream_get_at(stream, position, shared.maker_note_count as usize)?;
 
                     let mut block = dng_core::DngMemoryBlock::new(shared.maker_note_count)?;
                     block.buffer_mut().copy_from_slice(&data);
@@ -4906,8 +4904,11 @@ impl DngNegative {
                     stream.position_in_original_file()
                 };
 
-                let data =
-                    stream_get_at(stream, shared.iptc_naa_offset, shared.iptc_naa_count as usize)?;
+                let data = stream_get_at(
+                    stream,
+                    shared.iptc_naa_offset,
+                    shared.iptc_naa_count as usize,
+                )?;
 
                 let mut block = dng_core::DngMemoryBlock::new(shared.iptc_naa_count)?;
                 block.buffer_mut().copy_from_slice(&data);
@@ -5257,13 +5258,7 @@ impl DngNegative {
 
             let image_dyn: &dyn dng_core::DngImage = &*stage1_ref.read().unwrap();
 
-            reader.read(
-                ifd,
-                stream,
-                image_dyn,
-                lossy_ref.as_deref_mut(),
-                None,
-            )?;
+            reader.read(ifd, stream, image_dyn, lossy_ref.as_deref_mut(), None)?;
         }
 
         // Remember the raw floating point bit depth, if reading from a
@@ -5570,8 +5565,7 @@ impl DngNegative {
             // to DNG, then check whether we can actually do a fast
             // interpolation or not.
 
-            if host.for_fast_save_to_dng() && self.raw_image_stage > RawImageStage::PreOpcode1
-            {
+            if host.for_fast_save_to_dng() && self.raw_image_stage > RawImageStage::PreOpcode1 {
                 // Disable/revert the optimization attempt, and do a normal
                 // interpolation when building the stage 3 image.
 
@@ -5932,16 +5926,20 @@ impl DngNegative {
 
         if self.raw_to_full_scale_h > 1.0 {
             self.default_crop_size_h.scale_by(self.raw_to_full_scale_h);
-            self.default_crop_origin_h.scale_by(self.raw_to_full_scale_h);
-            self.default_scale_h.scale_by(1.0 / self.raw_to_full_scale_h);
+            self.default_crop_origin_h
+                .scale_by(self.raw_to_full_scale_h);
+            self.default_scale_h
+                .scale_by(1.0 / self.raw_to_full_scale_h);
 
             self.raw_to_full_scale_h = 1.0;
         }
 
         if self.raw_to_full_scale_v > 1.0 {
             self.default_crop_size_v.scale_by(self.raw_to_full_scale_v);
-            self.default_crop_origin_v.scale_by(self.raw_to_full_scale_v);
-            self.default_scale_v.scale_by(1.0 / self.raw_to_full_scale_v);
+            self.default_crop_origin_v
+                .scale_by(self.raw_to_full_scale_v);
+            self.default_scale_v
+                .scale_by(1.0 / self.raw_to_full_scale_v);
 
             self.raw_to_full_scale_v = 1.0;
         }
@@ -6086,7 +6084,6 @@ impl DngNegative {
         true
     }
 
-
     /// `LossyCompressMosaicJXL (host, writer)` — lossy compress raw mosaic
     /// image using JXL, if possible.
     ///
@@ -6142,7 +6139,9 @@ impl DngNegative {
         let tile_h = temp_ifd.tile_length;
 
         field_w = ((field_w + tile_w - 1) / tile_w) * tile_w;
-        field_h = ((field_h + tile_h - 1) / tile_h) * field_h.min(tile_h).max(1) - field_h.min(tile_h).max(1) + ((field_h + tile_h - 1) / tile_h) * tile_h;
+        field_h = ((field_h + tile_h - 1) / tile_h) * field_h.min(tile_h).max(1)
+            - field_h.min(tile_h).max(1)
+            + ((field_h + tile_h - 1) / tile_h) * tile_h;
 
         let padded_w = field_w * 2;
         let padded_h = field_h * 2;
@@ -6150,9 +6149,12 @@ impl DngNegative {
         let pad_offset_v = (padded_h - old_h) / 2;
         let pad_offset_h = (padded_w - old_w) / 2;
 
-        let active_area =
-            DngRect::from_corners(pad_offset_v as int32, pad_offset_h as int32,
-                                  (pad_offset_v + old_h) as int32, (pad_offset_h + old_w) as int32);
+        let active_area = DngRect::from_corners(
+            pad_offset_v as int32,
+            pad_offset_h as int32,
+            (pad_offset_v + old_h) as int32,
+            (pad_offset_h + old_w) as int32,
+        );
 
         // Pad the mosaic image (dng_lossy_mosaic_task: copy the source into
         // the padded image at the offset with 2-pixel edge repeat).
@@ -6210,9 +6212,7 @@ impl DngNegative {
             )?;
 
             shifted.data =
-                dng_core::dng_pixel_buffer::PixelData::U16(
-                    buffer.as_u16_slice().unwrap().to_vec(),
-                );
+                dng_core::dng_pixel_buffer::PixelData::U16(buffer.as_u16_slice().unwrap().to_vec());
 
             padded.write().unwrap().do_put(&shifted)?;
         }
@@ -6255,12 +6255,8 @@ impl DngNegative {
             (raw.width(), raw.height())
         };
 
-        let temp: ImageRef = DngSimpleImage::new(
-            raw_image.read().unwrap().bounds(),
-            1,
-            ttShort,
-        )?
-        .into_image_ref()?;
+        let temp: ImageRef = DngSimpleImage::new(raw_image.read().unwrap().bounds(), 1, ttShort)?
+            .into_image_ref()?;
 
         crate::dng_read_image::interleave_2d(&raw_image, &*temp.read().unwrap(), 2, 2, true)?;
 
@@ -6293,7 +6289,8 @@ impl DngNegative {
         // C++ (dng_negative.cpp:6493).
 
         if host.save_dng_version() != 0
-            && host.save_dng_version() < crate::dng_image_writer::min_backward_version_for_compression(ccJXL)
+            && host.save_dng_version()
+                < crate::dng_image_writer::min_backward_version_for_compression(ccJXL)
         {
             return Ok(());
         }
@@ -6327,12 +6324,9 @@ impl DngNegative {
 
                     let raw_image = self.raw_image().unwrap().clone();
 
-                    let temp: ImageRef = DngSimpleImage::new(
-                        raw_image.read().unwrap().bounds(),
-                        1,
-                        ttShort,
-                    )?
-                    .into_image_ref()?;
+                    let temp: ImageRef =
+                        DngSimpleImage::new(raw_image.read().unwrap().bounds(), 1, ttShort)?
+                            .into_image_ref()?;
 
                     crate::dng_read_image::interleave_2d(
                         &raw_image,
@@ -6342,8 +6336,7 @@ impl DngNegative {
                         true,
                     )?;
 
-                    let mut lossy_image =
-                        encode_jxl_image(&temp, DngJxlUseCase::LosslessMosaic)?;
+                    let mut lossy_image = encode_jxl_image(&temp, DngJxlUseCase::LosslessMosaic)?;
 
                     lossy_image.base.row_interleave_factor = pattern_v as uint32;
                     lossy_image.base.column_interleave_factor = pattern_h as uint32;
@@ -6389,17 +6382,13 @@ impl DngNegative {
             && self.enhance_params.not_empty()
             && self.raw_image().is_some()
             && self.stage3_image().is_some()
-            && !std::sync::Arc::ptr_eq(
-                self.raw_image().unwrap(),
-                self.stage3_image().unwrap(),
-            )
+            && !std::sync::Arc::ptr_eq(self.raw_image().unwrap(), self.stage3_image().unwrap())
         {
             let stage3 = self.stage3_image().unwrap().clone();
 
             let stage3_ok = {
                 let img = stage3.read().unwrap();
-                supports_jxl_image(&*img)
-                    && (img.pixel_type() == ttShort || near_lossless_ok)
+                supports_jxl_image(&*img) && (img.pixel_type() == ttShort || near_lossless_ok)
             };
 
             if stage3_ok {
@@ -6496,10 +6485,8 @@ impl DngNegative {
             self.clear_private_data();
         }
 
-        if (self.raw_default_crop_size_h().as_real64()
-            < self.default_crop_size_h().as_real64())
-            && (self.raw_default_crop_size_v().as_real64()
-                < self.default_crop_size_v().as_real64())
+        if (self.raw_default_crop_size_h().as_real64() < self.default_crop_size_h().as_real64())
+            && (self.raw_default_crop_size_v().as_real64() < self.default_crop_size_v().as_real64())
         {
             self.set_original_default_final_size(DngPoint::new(0, 0));
             self.set_original_best_quality_final_size(DngPoint::new(0, 0));
@@ -6660,10 +6647,8 @@ impl DngNegative {
                 );
 
                 let new_origin = dng_core::DngPointReal64::new(
-                    (origin_pix_v - default_crop_area.t as f64)
-                        / default_crop_area.h() as f64,
-                    (origin_pix_h - default_crop_area.l as f64)
-                        / default_crop_area.w() as f64,
+                    (origin_pix_v - default_crop_area.t as f64) / default_crop_area.h() as f64,
+                    (origin_pix_h - default_crop_area.l as f64) / default_crop_area.w() as f64,
                 );
 
                 // Adjust spacing (scale along axes whose grid has > 1 point).
@@ -6714,11 +6699,9 @@ impl DngNegative {
 
                 // Copy over fp32 points (grid unchanged, same layout).
 
-                new_map
-                    .buffer_mut()
-                    .copy_from_slice(old_map.buffer());
+                new_map.buffer_mut().copy_from_slice(old_map.buffer());
 
-                                self.set_profile_gain_table_map(Some(std::sync::Arc::new(new_map)));
+                self.set_profile_gain_table_map(Some(std::sync::Arc::new(new_map)));
             }
         }
 
@@ -6750,8 +6733,7 @@ impl DngNegative {
 
         let old_size = default_crop_area.size();
 
-        if ((new_h as uint64) * (new_w as uint64)
-            < (old_size.v as uint64) * (old_size.h as uint64))
+        if ((new_h as uint64) * (new_w as uint64) < (old_size.v as uint64) * (old_size.h as uint64))
             || non_square_pixels
         {
             let stage3 = self.stage3_image().unwrap().clone();
@@ -6808,8 +6790,8 @@ impl DngNegative {
                         (img.bounds(), img.planes())
                     };
 
-                    let dst: ImageRef = DngSimpleImage::new(bounds, planes, ttFloat)?
-                        .into_image_ref()?;
+                    let dst: ImageRef =
+                        DngSimpleImage::new(bounds, planes, ttFloat)?.into_image_ref()?;
 
                     dng_core::dng_utils::limit_float_bit_depth(
                         host,
@@ -7028,8 +7010,7 @@ impl DngNegative {
 
             let lossy_image = encode_jxl_image(&mask_image, use_case)?;
 
-            self.raw_lossy_compressed_transparency_mask =
-                Some(Box::new(lossy_image.base));
+            self.raw_lossy_compressed_transparency_mask = Some(Box::new(lossy_image.base));
 
             self.clear_raw_image_digest();
         }
@@ -7081,9 +7062,9 @@ impl DngNegative {
 
             // Remember if transparency mask was lossy compressed.
 
-            self.transparency_mask_was_lossy_compressed =
-                mask_ifd.compression == dng_core::dng_tag_values::ccLossyJPEG
-                    || mask_ifd.compression == dng_core::dng_tag_values::ccJXL;
+            self.transparency_mask_was_lossy_compressed = mask_ifd.compression
+                == dng_core::dng_tag_values::ccLossyJPEG
+                || mask_ifd.compression == dng_core::dng_tag_values::ccJXL;
         }
 
         Ok(())
@@ -7409,9 +7390,7 @@ impl DngNegative {
         let mask_count = self.num_semantic_masks();
 
         for i in 0..mask_count as usize {
-            let can_encode = self.semantic_masks[i]
-                .lossy_compressed
-                .is_none()
+            let can_encode = self.semantic_masks[i].lossy_compressed.is_none()
                 && self.semantic_masks[i]
                     .mask
                     .as_ref()
@@ -7795,8 +7774,7 @@ impl DngNegative {
 
                         let temp = DngSimpleImage::new(new_stage3_bounds, 1, ttByte)?;
 
-                        let temp_ref: ImageRef =
-                            std::sync::Arc::new(std::sync::RwLock::new(temp));
+                        let temp_ref: ImageRef = std::sync::Arc::new(std::sync::RwLock::new(temp));
 
                         dng_core::dng_resample::resample_image(
                             host,
@@ -7975,8 +7953,7 @@ impl DngAreaTask for DngFindNewRawImageDigestTask {
 
         self.tile_count = self.tiles_across * self.tiles_down;
 
-        *self.tile_hash.lock().unwrap() =
-            vec![DngFingerprint::new(); self.tile_count as usize];
+        *self.tile_hash.lock().unwrap() = vec![DngFingerprint::new(); self.tile_count as usize];
 
         Ok(())
     }
@@ -8281,8 +8258,7 @@ impl DngAreaTask for DngEncodeProxyTask {
 
         let dst_guard = self.dst_image.read().unwrap();
 
-        let mut dst_buffer =
-            dng_core::dng_image::DngDirtyTileBuffer::new(&*dst_guard, tile)?;
+        let mut dst_buffer = dng_core::dng_image::DngDirtyTileBuffer::new(&*dst_guard, tile)?;
 
         drop(dst_guard);
 
@@ -8298,13 +8274,17 @@ impl DngAreaTask for DngEncodeProxyTask {
                 let map = &self.table16[plane];
 
                 for row in tile.t..tile.b {
-                    let s_idx0 = src_buffer
-                        .buffer
-                        .pixel_element_index_public(row, tile.l, plane as uint32)?;
+                    let s_idx0 = src_buffer.buffer.pixel_element_index_public(
+                        row,
+                        tile.l,
+                        plane as uint32,
+                    )?;
 
-                    let d_idx0 = dst_buffer
-                        .buffer
-                        .pixel_element_index_public(row, tile.l, plane as uint32)?;
+                    let d_idx0 = dst_buffer.buffer.pixel_element_index_public(
+                        row,
+                        tile.l,
+                        plane as uint32,
+                    )?;
 
                     let src = src_buffer.buffer.as_u16_slice().unwrap();
                     let dst = dst_buffer.buffer.as_u16_slice_mut().unwrap();
@@ -8329,13 +8309,17 @@ impl DngAreaTask for DngEncodeProxyTask {
                 let map = &self.table16[plane];
 
                 for row in tile.t..tile.b {
-                    let s_idx0 = src_buffer
-                        .buffer
-                        .pixel_element_index_public(row, tile.l, plane as uint32)?;
+                    let s_idx0 = src_buffer.buffer.pixel_element_index_public(
+                        row,
+                        tile.l,
+                        plane as uint32,
+                    )?;
 
-                    let d_idx0 = dst_buffer
-                        .buffer
-                        .pixel_element_index_public(row, tile.l, plane as uint32)?;
+                    let d_idx0 = dst_buffer.buffer.pixel_element_index_public(
+                        row,
+                        tile.l,
+                        plane as uint32,
+                    )?;
 
                     let src = src_buffer.buffer.as_u16_slice().unwrap();
                     let dst = dst_buffer.buffer.as_u8_slice_mut().unwrap();
@@ -8349,9 +8333,8 @@ impl DngAreaTask for DngEncodeProxyTask {
                     for col in tile.l..tile.r {
                         let mut x = src[si] as uint32;
 
-                        let r =
-                            noise[row_offset + (col as uint32 & DngDither::kRNGMask) as usize]
-                                as uint32;
+                        let r = noise[row_offset + (col as uint32 & DngDither::kRNGMask) as usize]
+                            as uint32;
 
                         x = map[x as usize] as uint32;
 
@@ -9340,7 +9323,12 @@ mod tests {
         negative.set_active_area(bounds);
 
         negative
-            .convert_to_proxy(&mut host, &mut crate::dng_image_writer::DngImageWriter::new(), 16, 0)
+            .convert_to_proxy(
+                &mut host,
+                &mut crate::dng_image_writer::DngImageWriter::new(),
+                16,
+                0,
+            )
             .unwrap();
 
         // Stage3 must now be the proxy size (16 wide).
@@ -9510,7 +9498,12 @@ mod tests {
         negative.set_default_crop_origin_u32(width / 4, height / 4);
 
         negative
-            .convert_to_proxy(&mut host, &mut crate::dng_image_writer::DngImageWriter::new(), 8, 0)
+            .convert_to_proxy(
+                &mut host,
+                &mut crate::dng_image_writer::DngImageWriter::new(),
+                8,
+                0,
+            )
             .unwrap();
 
         // The gain table map must have been re-projected.

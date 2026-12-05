@@ -21,20 +21,20 @@
 // DngCameraProfileInfo parser for the tag set and add the extended-block
 // fields (hue-sat deltas, look table, tone curve) here.
 
+use crate::dng_big_table::DngMaskedRgbTables;
+use crate::dng_gain_map::DngGainTableMap;
+use crate::dng_hue_sat_map::{DngHueSatMap, HSBModify};
+use crate::dng_tone_curve::DngToneCurve;
 use dng_core::dng_exceptions::program_error;
 use dng_core::dng_fingerprint::{DngFingerprint, DngMd5PrinterStream};
-use dng_core::{
-    calculate_triple_illuminant_weights, defaultBlackRender_Auto, encoding_Linear,
-    int32, lsUnknown, DngResult, DngSRational, DngShared, DngStream, DngString,
-    DngTemperature, DngXyCoord, pepAllowCopying, pepEmbedIfUsed,
-    pepNoRestrictions, profileToneMethod_Unspecified, real64, uint32,
-};
 use dng_core::dng_xy_coord::{pcs_to_xyz, DngIlluminantData};
+use dng_core::{
+    calculate_triple_illuminant_weights, defaultBlackRender_Auto, encoding_Linear, int32,
+    lsUnknown, pepAllowCopying, pepEmbedIfUsed, pepNoRestrictions, profileToneMethod_Unspecified,
+    real64, uint32, DngResult, DngSRational, DngShared, DngStream, DngString, DngTemperature,
+    DngXyCoord,
+};
 use dng_core::{DngMatrix, DngVector};
-use crate::dng_big_table::DngMaskedRgbTables;
-use crate::dng_hue_sat_map::{DngHueSatMap, HSBModify};
-use crate::dng_gain_map::DngGainTableMap;
-use crate::dng_tone_curve::DngToneCurve;
 
 pub const kProfileName_Embedded: &str = "Embedded";
 pub const kAdobeCalibrationSignature: &str = "adobe";
@@ -596,7 +596,10 @@ impl DngCameraProfile {
 
     /// `IsSDR ()` / `IsHDR ()`.
     pub fn is_sdr(&self) -> bool {
-        self.dynamic_range_info.as_ref().map(|d| d.is_sdr()).unwrap_or(true)
+        self.dynamic_range_info
+            .as_ref()
+            .map(|d| d.is_sdr())
+            .unwrap_or(true)
     }
     pub fn is_hdr(&self) -> bool {
         !self.is_sdr()
@@ -641,7 +644,8 @@ impl DngCameraProfile {
     /// `RenderDataFingerprint ()`.
     pub fn render_data_fingerprint(&self) -> DngFingerprint {
         if self.render_data_fingerprint.get().is_null() {
-            self.render_data_fingerprint.set(self.calculate_fingerprint(true));
+            self.render_data_fingerprint
+                .set(self.calculate_fingerprint(true));
         }
         self.render_data_fingerprint.get()
     }
@@ -865,7 +869,8 @@ impl DngCameraProfile {
         // it so).
         if self.color_matrix1.not_empty() {
             let inverted = if self.reduction_matrix1.not_empty() {
-                self.color_matrix1.inverted_with_hint(&self.reduction_matrix1)
+                self.color_matrix1
+                    .inverted_with_hint(&self.reduction_matrix1)
             } else {
                 self.color_matrix1.inverted()
             };
@@ -878,7 +883,8 @@ impl DngCameraProfile {
         // ColorMatrix2 invertibility when present.
         if self.color_matrix2.not_empty() {
             let inverted = if self.reduction_matrix2.not_empty() {
-                self.color_matrix2.inverted_with_hint(&self.reduction_matrix2)
+                self.color_matrix2
+                    .inverted_with_hint(&self.reduction_matrix2)
             } else {
                 self.color_matrix2.inverted()
             };
@@ -891,7 +897,8 @@ impl DngCameraProfile {
         // ColorMatrix3 invertibility when present.
         if self.color_matrix3.not_empty() {
             let inverted = if self.reduction_matrix3.not_empty() {
-                self.color_matrix3.inverted_with_hint(&self.reduction_matrix3)
+                self.color_matrix3
+                    .inverted_with_hint(&self.reduction_matrix3)
             } else {
                 self.color_matrix3.inverted()
             };
@@ -1134,12 +1141,18 @@ impl DngCameraProfile {
             "Bad hue sat map deltas 1 or 2 or 3"
         );
 
-        let light1 =
-            DngIlluminantData::from_light(self.calibration_illuminant1(), Some(self.illuminant_data1()))?;
-        let light2 =
-            DngIlluminantData::from_light(self.calibration_illuminant2(), Some(self.illuminant_data2()))?;
-        let light3 =
-            DngIlluminantData::from_light(self.calibration_illuminant3(), Some(self.illuminant_data3()))?;
+        let light1 = DngIlluminantData::from_light(
+            self.calibration_illuminant1(),
+            Some(self.illuminant_data1()),
+        )?;
+        let light2 = DngIlluminantData::from_light(
+            self.calibration_illuminant2(),
+            Some(self.illuminant_data2()),
+        )?;
+        let light3 = DngIlluminantData::from_light(
+            self.calibration_illuminant3(),
+            Some(self.illuminant_data3()),
+        )?;
 
         let (w1, w2, _w3) = calculate_triple_illuminant_weights(white, &light1, &light2, &light3);
 
@@ -1343,7 +1356,9 @@ impl DngCameraProfile {
                         break;
                     }
                 };
-                curve.coord.push(dng_core::DngPointReal64::new(x as real64, y as real64));
+                curve
+                    .coord
+                    .push(dng_core::DngPointReal64::new(x as real64, y as real64));
             }
 
             stream.set_big_endian(saved_endian);
@@ -1680,8 +1695,8 @@ mod tests {
     #[test]
     fn color_matrix_normalization() {
         // Matrix with white column sum != 1 gets scaled to 1 and rounded.
-        let mut m = DngMatrix::from_rows(3, 3, &[2.0, 0.1, 0.1, 0.1, 2.0, 0.1, 0.1, 0.1, 2.0])
-            .unwrap();
+        let mut m =
+            DngMatrix::from_rows(3, 3, &[2.0, 0.1, 0.1, 0.1, 2.0, 0.1, 0.1, 0.1, 2.0]).unwrap();
         DngCameraProfile::normalize_color_matrix(&mut m);
 
         // White column: M * PCSwhite should have max entry ~1.
@@ -1693,8 +1708,8 @@ mod tests {
     #[test]
     fn forward_matrix_validation() {
         // Identity maps white to white.
-        let identity = DngMatrix::from_rows(3, 3, &[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0])
-            .unwrap();
+        let identity =
+            DngMatrix::from_rows(3, 3, &[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]).unwrap();
         assert!(DngCameraProfile::valid_forward_matrix(&identity));
 
         // Zero matrix does not.
@@ -1779,8 +1794,8 @@ mod tests {
     /// parse_extended + table loading from the recorded offsets.
     #[test]
     fn extended_profile_block_full_parse() {
-        use dng_core::dng_tags::*;
         use dng_core::dng_tag_types::*;
+        use dng_core::dng_tags::*;
 
         // Layout: 8-byte header ('MM' + magic), 2-byte entry count,
         // N*12-byte entries, then >4-byte values out-of-line at

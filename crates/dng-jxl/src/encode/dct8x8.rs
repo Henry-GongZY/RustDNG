@@ -199,7 +199,9 @@ mod tests {
     }
 
     fn lcg(state: &mut u64) -> f32 {
-        *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        *state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         ((*state >> 33) as u32) as f32 / u32::MAX as f32 * 2.0 - 1.0
     }
 
@@ -302,22 +304,22 @@ mod tests {
                     let mut expected = 0.0f64;
                     for y in 0..8u32 {
                         for x in 0..8u32 {
-                    let bu = if u == 0 {
-                        1.0
-                    } else {
-                        std::f64::consts::SQRT_2
-                            * ((u as f64 * (2.0 * x as f64 + 1.0) / 8.0)
-                                * std::f64::consts::FRAC_PI_2)
-                                .cos()
-                    };
-                    let bv = if v == 0 {
-                        1.0
-                    } else {
-                        std::f64::consts::SQRT_2
-                            * ((v as f64 * (2.0 * y as f64 + 1.0) / 8.0)
-                                * std::f64::consts::FRAC_PI_2)
-                                .cos()
-                    };
+                            let bu = if u == 0 {
+                                1.0
+                            } else {
+                                std::f64::consts::SQRT_2
+                                    * ((u as f64 * (2.0 * x as f64 + 1.0) / 8.0)
+                                        * std::f64::consts::FRAC_PI_2)
+                                        .cos()
+                            };
+                            let bv = if v == 0 {
+                                1.0
+                            } else {
+                                std::f64::consts::SQRT_2
+                                    * ((v as f64 * (2.0 * y as f64 + 1.0) / 8.0)
+                                        * std::f64::consts::FRAC_PI_2)
+                                        .cos()
+                            };
                             expected += block[(y * 8 + x) as usize] as f64 * bu * bv;
                         }
                     }

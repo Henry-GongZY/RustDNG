@@ -22,7 +22,12 @@ use dng_sdk::dng_jpeg_image::DngLossyCompressedImage;
 use dng_sdk::dng_negative::{DngNegative, DngSemanticMask};
 use dng_sdk::dng_render::DngRender;
 
-fn make_u16_image(width: u32, height: u32, planes: u32, fill: impl Fn(u32, u32, u32) -> u16) -> DngResult<ImageRef> {
+fn make_u16_image(
+    width: u32,
+    height: u32,
+    planes: u32,
+    fill: impl Fn(u32, u32, u32) -> u16,
+) -> DngResult<ImageRef> {
     let bounds = DngRect::from_size_point(DngPoint::new(height as i32, width as i32));
     let mut data = Vec::with_capacity((width * height * planes) as usize);
     for row in 0..height {
@@ -51,7 +56,14 @@ fn write_dng_to_bytes(
     let mut stream = DngMemoryStream::new().stream();
     stream.set_big_endian(false);
     let mut writer = DngImageWriter::new();
-    writer.write_dng(host, &mut stream, negative, dngVersion_1_4_0_0, uncompressed, false)?;
+    writer.write_dng(
+        host,
+        &mut stream,
+        negative,
+        dngVersion_1_4_0_0,
+        uncompressed,
+        false,
+    )?;
     stream.flush()?;
     stream.set_read_position(0)?;
     let len = stream.length() as u32;
@@ -161,14 +173,18 @@ fn e2e_compression_modes_roundtrip() -> DngResult<()> {
             negative.set_raw_lossy_compressed_image(Some(Box::new(lossy)));
         }
 
-        let dng_bytes = write_dng_to_bytes(&mut host, &mut negative, compression_code == ccUncompressed)?;
+        let dng_bytes =
+            write_dng_to_bytes(&mut host, &mut negative, compression_code == ccUncompressed)?;
         let mut read_stream = DngStream::from_static(&dng_bytes, 0);
         read_stream.set_big_endian(false);
 
         let mut info = DngInfo::new();
         info.parse(&mut host, &mut read_stream)?;
         info.post_parse(&mut host)?;
-        assert!(info.is_valid_dng(), "compression {compression_code} must produce valid DNG");
+        assert!(
+            info.is_valid_dng(),
+            "compression {compression_code} must produce valid DNG"
+        );
 
         let mut re_neg = DngNegative::new(&mut host)?;
         re_neg.parse(&mut host, &mut read_stream, &mut info)?;
@@ -285,8 +301,14 @@ fn e2e_render_transparency_mask_and_gain_table_map() -> DngResult<()> {
     // Left column (mask=0) must be matted to ~1.0; right column (mask=1) must be < 0.9.
     let left_r = buf.data.get_f32(0);
     let right_r = buf.data.get_f32(3 * 3);
-    assert!((left_r - 1.0).abs() < 1e-4, "expected white matte 1.0 at col 0, got {left_r}");
-    assert!(right_r < 0.9, "expected opaque pixel < 0.9 at col 3, got {right_r}");
+    assert!(
+        (left_r - 1.0).abs() < 1e-4,
+        "expected white matte 1.0 at col 0, got {left_r}"
+    );
+    assert!(
+        right_r < 0.9,
+        "expected opaque pixel < 0.9 at col 3, got {right_r}"
+    );
 
     Ok(())
 }
@@ -396,7 +418,11 @@ fn e2e_semantic_mask_write_and_read_roundtrip() -> DngResult<()> {
         1,
         ttByte,
         pcInterleaved,
-        PixelData::U8((0..(width * height) as u8).map(|v| v.wrapping_mul(3)).collect()),
+        PixelData::U8(
+            (0..(width * height) as u8)
+                .map(|v| v.wrapping_mul(3))
+                .collect(),
+        ),
     )?)?
     .into_image_ref()?;
 
@@ -430,7 +456,14 @@ fn e2e_semantic_mask_write_and_read_roundtrip() -> DngResult<()> {
 
     let mut mem = DngMemoryStream::new().stream();
     mem.set_big_endian(false);
-    writer.write_dng(&mut host, &mut mem, &mut negative, dngVersion_1_4_0_0, false, false)?;
+    writer.write_dng(
+        &mut host,
+        &mut mem,
+        &mut negative,
+        dngVersion_1_4_0_0,
+        false,
+        false,
+    )?;
     mem.flush()?;
 
     mem.set_read_position(0)?;
@@ -456,7 +489,10 @@ fn e2e_semantic_mask_write_and_read_roundtrip() -> DngResult<()> {
     assert_eq!(m0.name.get(), b"sky");
     assert_eq!(m0.instance_id.get(), b"inst-sky-001");
     assert_eq!(m0.mask_sub_area, [1, 2, width, height]);
-    assert_eq!(m0.xmp.as_deref().map(|v| v.as_slice()), Some(b"<x:xmpmeta/>".as_slice()));
+    assert_eq!(
+        m0.xmp.as_deref().map(|v| v.as_slice()),
+        Some(b"<x:xmpmeta/>".as_slice())
+    );
 
     let m0_img = m0.mask.as_ref().unwrap().read().unwrap();
     let mut m0_buf = DngPixelBuffer::with_planar_config(
@@ -602,7 +638,14 @@ fn e2e_masked_rgb_tables_write_parse_and_render() -> DngResult<()> {
     let mut mem = DngMemoryStream::new().stream();
     mem.set_big_endian(false);
     let mut writer = DngImageWriter::new();
-    writer.write_dng(&mut host, &mut mem, &mut negative, dngVersion_1_4_0_0, false, false)?;
+    writer.write_dng(
+        &mut host,
+        &mut mem,
+        &mut negative,
+        dngVersion_1_4_0_0,
+        false,
+        false,
+    )?;
     mem.flush()?;
 
     mem.set_read_position(0)?;
@@ -651,12 +694,18 @@ fn e2e_masked_rgb_tables_write_parse_and_render() -> DngResult<()> {
     // Left half (col=0, subject mask=1.0) -> red-dominant (R > B).
     let lr = out_buf.const_pixel_u8(0, 0, 0)?;
     let lb = out_buf.const_pixel_u8(0, 0, 2)?;
-    assert!(lr > lb, "expected subject (left) red > blue, got r={lr}, b={lb}");
+    assert!(
+        lr > lb,
+        "expected subject (left) red > blue, got r={lr}, b={lb}"
+    );
 
     // Right half (col=3, background mask=1.0) -> blue-dominant (B > R).
     let rr = out_buf.const_pixel_u8(0, 3, 0)?;
     let rb = out_buf.const_pixel_u8(0, 3, 2)?;
-    assert!(rb > rr, "expected background (right) blue > red, got r={rr}, b={rb}");
+    assert!(
+        rb > rr,
+        "expected background (right) blue > red, got r={rr}, b={rb}"
+    );
 
     Ok(())
 }
@@ -750,10 +799,9 @@ fn e2e_preview_list_and_gain_map_subifd_roundtrip() -> DngResult<()> {
     assert!(info.is_valid_dng());
     assert!(info.shared.dng_version >= dngVersion_1_7_0_0);
 
-    let has_gain_map = info
-        .ifd
-        .iter()
-        .any(|ifd| ifd.new_sub_file_type == sfGainMap && ifd.photometric_interpretation == piGainMap);
+    let has_gain_map = info.ifd.iter().any(|ifd| {
+        ifd.new_sub_file_type == sfGainMap && ifd.photometric_interpretation == piGainMap
+    });
     assert!(has_gain_map, "expected sfGainMap SubIFD");
 
     let has_jxl_preview = info
@@ -790,7 +838,14 @@ fn e2e_big_tiff_write_and_read_roundtrip() -> DngResult<()> {
     mem.set_big_endian(false);
     let mut writer = DngImageWriter::new();
     writer.set_force_big_tiff(true);
-    writer.write_dng(&mut host, &mut mem, &mut negative, dngVersion_1_4_0_0, false, true)?;
+    writer.write_dng(
+        &mut host,
+        &mut mem,
+        &mut negative,
+        dngVersion_1_4_0_0,
+        false,
+        true,
+    )?;
     mem.flush()?;
 
     mem.set_read_position(0)?;
@@ -868,7 +923,14 @@ fn e2e_depth_map_and_enhanced_image_subifd_roundtrip() -> DngResult<()> {
     let mut mem = DngMemoryStream::new().stream();
     mem.set_big_endian(false);
     let mut writer = DngImageWriter::new();
-    writer.write_dng(&mut host, &mut mem, &mut negative, dngVersion_1_5_0_0, false, false)?;
+    writer.write_dng(
+        &mut host,
+        &mut mem,
+        &mut negative,
+        dngVersion_1_5_0_0,
+        false,
+        false,
+    )?;
     mem.flush()?;
 
     mem.set_read_position(0)?;
@@ -914,7 +976,9 @@ fn e2e_depth_map_and_enhanced_image_subifd_roundtrip() -> DngResult<()> {
     }
 
     neg2.read_enhanced_image(&mut host, &mut read_stream, &mut info)?;
-    let read_enh = neg2.stage3_image().expect("enhanced stage3_image must be read");
+    let read_enh = neg2
+        .stage3_image()
+        .expect("enhanced stage3_image must be read");
     let enh_guard = read_enh.read().unwrap();
     assert_eq!(enh_guard.bounds().w(), w);
     assert_eq!(enh_guard.bounds().h(), h);
@@ -951,7 +1015,8 @@ fn e2e_jxl_bmff_container_write_and_read_roundtrip() -> DngResult<()> {
     meta.exif.make = DngString::from_bytes(b"RustDNG");
     meta.exif.model = DngString::from_bytes(b"BMFF-Cam");
     meta.exif.iso_speed_ratings[0] = 200;
-    meta.xmp.set("http://ns.adobe.com/xap/1.0/", "CreatorTool", "RustDNG");
+    meta.xmp
+        .set("http://ns.adobe.com/xap/1.0/", "CreatorTool", "RustDNG");
 
     let extra = DngBmffBox::from_bytes(*b"test", b"bmff-extra")?;
 
@@ -979,18 +1044,31 @@ fn e2e_jxl_bmff_container_write_and_read_roundtrip() -> DngResult<()> {
     let mut bmff = DngBmffIo::new();
     bmff.read(&mut read_stream)?;
 
-    let names: Vec<String> = bmff
-        .boxes
-        .iter()
-        .flatten()
-        .map(|b| b.name_str())
-        .collect();
-    assert!(names.contains(&"JXL ".to_string()), "missing JXL  box: {names:?}");
-    assert!(names.contains(&"ftyp".to_string()), "missing ftyp box: {names:?}");
-    assert!(names.contains(&"Exif".to_string()), "missing Exif box: {names:?}");
-    assert!(names.contains(&"xml ".to_string()), "missing xml  box: {names:?}");
-    assert!(names.contains(&"test".to_string()), "missing test box: {names:?}");
-    assert!(names.contains(&"jxlc".to_string()), "missing jxlc box: {names:?}");
+    let names: Vec<String> = bmff.boxes.iter().flatten().map(|b| b.name_str()).collect();
+    assert!(
+        names.contains(&"JXL ".to_string()),
+        "missing JXL  box: {names:?}"
+    );
+    assert!(
+        names.contains(&"ftyp".to_string()),
+        "missing ftyp box: {names:?}"
+    );
+    assert!(
+        names.contains(&"Exif".to_string()),
+        "missing Exif box: {names:?}"
+    );
+    assert!(
+        names.contains(&"xml ".to_string()),
+        "missing xml  box: {names:?}"
+    );
+    assert!(
+        names.contains(&"test".to_string()),
+        "missing test box: {names:?}"
+    );
+    assert!(
+        names.contains(&"jxlc".to_string()),
+        "missing jxlc box: {names:?}"
+    );
 
     // Verify the container itself is a valid JXL ISO-BMFF file decodable by dng-jxl.
     let decoded = dng_jxl::decode_jxl(&bytes).expect("BMFF JXL container should decode");
@@ -1074,7 +1152,8 @@ fn e2e_write_tiff_with_extras_roundtrip() -> DngResult<()> {
     assert!(
         info.ifd
             .iter()
-            .any(|ifd| ifd.new_sub_file_type == sfGainMap && ifd.photometric_interpretation == piGainMap),
+            .any(|ifd| ifd.new_sub_file_type == sfGainMap
+                && ifd.photometric_interpretation == piGainMap),
         "expected GainMap SubIFD in TIFF"
     );
 

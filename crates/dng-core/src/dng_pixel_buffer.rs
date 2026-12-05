@@ -31,14 +31,14 @@
 // ttSShort sign-bit bias ("black at 0x8000") and the white-level clamp via
 // `Pin_Overrange` in the R32 -> integer paths.
 
-use crate::dng_exceptions::{not_yet_implemented, program_error};
 use crate::dng_errors::DngResult;
+use crate::dng_exceptions::{not_yet_implemented, program_error};
 use crate::dng_rect::DngRect;
+use crate::dng_safe_arithmetic::convert_uint32_to_int32;
 use crate::dng_tag_types::*;
 use crate::dng_tag_values::{pcInterleaved, pcPlanar, pcRowInterleaved, pcRowInterleavedAlignSIMD};
 use crate::dng_types::{int32, real32, real64, uint32, uint8};
 use crate::dng_utils::{max_int32, min_int32, pin_overrange, round_up_for_pixel_size};
-use crate::dng_safe_arithmetic::convert_uint32_to_int32;
 use half::f16;
 
 /// Typed pixel storage (keeps element alignment valid without `unsafe`).
@@ -267,7 +267,6 @@ impl PixelData {
 /// Port of `dng_pixel_buffer`.
 #[derive(Debug, Clone, Default)]
 
-
 pub struct DngPixelBuffer {
     /// Area this buffer holds.
     pub area: DngRect,
@@ -416,7 +415,11 @@ impl DngPixelBuffer {
     }
 
     /// Allocate a zero-filled data vector sized for the buffer geometry.
-    pub fn allocate_data(area: DngRect, planes: uint32, pixel_type: uint32) -> DngResult<PixelData> {
+    pub fn allocate_data(
+        area: DngRect,
+        planes: uint32,
+        pixel_type: uint32,
+    ) -> DngResult<PixelData> {
         let bytes = crate::dng_utils::compute_buffer_size(
             pixel_type,
             area.size(),
@@ -543,10 +546,18 @@ impl DngPixelBuffer {
 
     pub fn const_pixel_u16(&self, row: int32, col: int32, plane: uint32) -> DngResult<u16> {
         debug_assert!(self.pixel_type == ttShort, "Pixel type access mismatch");
-        Ok(self.data.get_u16(self.pixel_element_index(row, col, plane)?))
+        Ok(self
+            .data
+            .get_u16(self.pixel_element_index(row, col, plane)?))
     }
 
-    pub fn dirty_pixel_u16(&mut self, row: int32, col: int32, plane: uint32, value: u16) -> DngResult<()> {
+    pub fn dirty_pixel_u16(
+        &mut self,
+        row: int32,
+        col: int32,
+        plane: uint32,
+        value: u16,
+    ) -> DngResult<()> {
         debug_assert!(self.dirty, "Dirty access to const pixel buffer");
         let i = self.pixel_element_index(row, col, plane)?;
         self.data.set_u16(i, value);
@@ -558,7 +569,13 @@ impl DngPixelBuffer {
         Ok(self.data.get_u8(self.pixel_element_index(row, col, plane)?))
     }
 
-    pub fn dirty_pixel_u8(&mut self, row: int32, col: int32, plane: uint32, value: uint8) -> DngResult<()> {
+    pub fn dirty_pixel_u8(
+        &mut self,
+        row: int32,
+        col: int32,
+        plane: uint32,
+        value: uint8,
+    ) -> DngResult<()> {
         let i = self.pixel_element_index(row, col, plane)?;
         self.data.set_u8(i, value);
         Ok(())
@@ -566,10 +583,18 @@ impl DngPixelBuffer {
 
     pub fn const_pixel_u32(&self, row: int32, col: int32, plane: uint32) -> DngResult<u32> {
         debug_assert!(self.pixel_type == ttLong, "Pixel type access mismatch");
-        Ok(self.data.get_u32(self.pixel_element_index(row, col, plane)?))
+        Ok(self
+            .data
+            .get_u32(self.pixel_element_index(row, col, plane)?))
     }
 
-    pub fn dirty_pixel_u32(&mut self, row: int32, col: int32, plane: uint32, value: u32) -> DngResult<()> {
+    pub fn dirty_pixel_u32(
+        &mut self,
+        row: int32,
+        col: int32,
+        plane: uint32,
+        value: u32,
+    ) -> DngResult<()> {
         let i = self.pixel_element_index(row, col, plane)?;
         self.data.set_u32(i, value);
         Ok(())
@@ -577,10 +602,18 @@ impl DngPixelBuffer {
 
     pub fn const_pixel_f32(&self, row: int32, col: int32, plane: uint32) -> DngResult<real32> {
         debug_assert!(self.pixel_type == ttFloat, "Pixel type access mismatch");
-        Ok(self.data.get_f32(self.pixel_element_index(row, col, plane)?))
+        Ok(self
+            .data
+            .get_f32(self.pixel_element_index(row, col, plane)?))
     }
 
-    pub fn dirty_pixel_f32(&mut self, row: int32, col: int32, plane: uint32, value: real32) -> DngResult<()> {
+    pub fn dirty_pixel_f32(
+        &mut self,
+        row: int32,
+        col: int32,
+        plane: uint32,
+        value: real32,
+    ) -> DngResult<()> {
         let i = self.pixel_element_index(row, col, plane)?;
         self.data.set_f32(i, value);
         Ok(())
@@ -588,10 +621,18 @@ impl DngPixelBuffer {
 
     pub fn const_pixel_i16(&self, row: int32, col: int32, plane: uint32) -> DngResult<i16> {
         debug_assert!(self.pixel_type == ttSShort, "Pixel type access mismatch");
-        Ok(self.data.get_i16(self.pixel_element_index(row, col, plane)?))
+        Ok(self
+            .data
+            .get_i16(self.pixel_element_index(row, col, plane)?))
     }
 
-    pub fn dirty_pixel_i16(&mut self, row: int32, col: int32, plane: uint32, value: i16) -> DngResult<()> {
+    pub fn dirty_pixel_i16(
+        &mut self,
+        row: int32,
+        col: int32,
+        plane: uint32,
+        value: i16,
+    ) -> DngResult<()> {
         let i = self.pixel_element_index(row, col, plane)?;
         self.data.set_i16(i, value);
         Ok(())
@@ -660,31 +701,61 @@ impl DngPixelBuffer {
     }
 
     /// `SetConstant_uint8`.
-    pub fn set_constant_u8(&mut self, area: DngRect, plane: uint32, planes: uint32, value: uint8) -> DngResult<()> {
+    pub fn set_constant_u8(
+        &mut self,
+        area: DngRect,
+        plane: uint32,
+        planes: uint32,
+        value: uint8,
+    ) -> DngResult<()> {
         debug_assert!(self.pixel_type == ttByte, "Mismatched pixel type");
         self.set_constant(area, plane, planes, value as uint32)
     }
 
     /// `SetConstant_uint16`.
-    pub fn set_constant_u16(&mut self, area: DngRect, plane: uint32, planes: uint32, value: u16) -> DngResult<()> {
+    pub fn set_constant_u16(
+        &mut self,
+        area: DngRect,
+        plane: uint32,
+        planes: uint32,
+        value: u16,
+    ) -> DngResult<()> {
         debug_assert!(self.pixel_type == ttShort, "Mismatched pixel type");
         self.set_constant(area, plane, planes, value as uint32)
     }
 
     /// `SetConstant_int16`.
-    pub fn set_constant_i16(&mut self, area: DngRect, plane: uint32, planes: uint32, value: i16) -> DngResult<()> {
+    pub fn set_constant_i16(
+        &mut self,
+        area: DngRect,
+        plane: uint32,
+        planes: uint32,
+        value: i16,
+    ) -> DngResult<()> {
         debug_assert!(self.pixel_type == ttSShort, "Mismatched pixel type");
         self.set_constant(area, plane, planes, value as u16 as uint32)
     }
 
     /// `SetConstant_uint32`.
-    pub fn set_constant_u32(&mut self, area: DngRect, plane: uint32, planes: uint32, value: uint32) -> DngResult<()> {
+    pub fn set_constant_u32(
+        &mut self,
+        area: DngRect,
+        plane: uint32,
+        planes: uint32,
+        value: uint32,
+    ) -> DngResult<()> {
         debug_assert!(self.pixel_type == ttLong, "Mismatched pixel type");
         self.set_constant(area, plane, planes, value)
     }
 
     /// `SetConstant_real32`.
-    pub fn set_constant_f32(&mut self, area: DngRect, plane: uint32, planes: uint32, value: real32) -> DngResult<()> {
+    pub fn set_constant_f32(
+        &mut self,
+        area: DngRect,
+        plane: uint32,
+        planes: uint32,
+        value: real32,
+    ) -> DngResult<()> {
         debug_assert!(self.pixel_type == ttFloat, "Mismatched pixel type");
         self.set_constant(area, plane, planes, value.to_bits())
     }
@@ -734,22 +805,46 @@ impl DngPixelBuffer {
             match self.pixel_size {
                 1 => {
                     for_each_pixel!(r, c, p, {
-                        let si = src.pixel_element_index(src_area.t + r as int32, src_area.l + c as int32, (src_plane as i64 + p) as uint32)?;
-                        let di = self.pixel_element_index(dst_area.t + r as int32, dst_area.l + c as int32, (dst_plane as i64 + p) as uint32)?;
+                        let si = src.pixel_element_index(
+                            src_area.t + r as int32,
+                            src_area.l + c as int32,
+                            (src_plane as i64 + p) as uint32,
+                        )?;
+                        let di = self.pixel_element_index(
+                            dst_area.t + r as int32,
+                            dst_area.l + c as int32,
+                            (dst_plane as i64 + p) as uint32,
+                        )?;
                         self.data.set_u8(di, src.data.get_u8(si));
                     });
                 }
                 2 => {
                     for_each_pixel!(r, c, p, {
-                        let si = src.pixel_element_index(src_area.t + r as int32, src_area.l + c as int32, (src_plane as i64 + p) as uint32)?;
-                        let di = self.pixel_element_index(dst_area.t + r as int32, dst_area.l + c as int32, (dst_plane as i64 + p) as uint32)?;
+                        let si = src.pixel_element_index(
+                            src_area.t + r as int32,
+                            src_area.l + c as int32,
+                            (src_plane as i64 + p) as uint32,
+                        )?;
+                        let di = self.pixel_element_index(
+                            dst_area.t + r as int32,
+                            dst_area.l + c as int32,
+                            (dst_plane as i64 + p) as uint32,
+                        )?;
                         self.data.set_u16(di, src.data.get_u16(si));
                     });
                 }
                 4 => {
                     for_each_pixel!(r, c, p, {
-                        let si = src.pixel_element_index(src_area.t + r as int32, src_area.l + c as int32, (src_plane as i64 + p) as uint32)?;
-                        let di = self.pixel_element_index(dst_area.t + r as int32, dst_area.l + c as int32, (dst_plane as i64 + p) as uint32)?;
+                        let si = src.pixel_element_index(
+                            src_area.t + r as int32,
+                            src_area.l + c as int32,
+                            (src_plane as i64 + p) as uint32,
+                        )?;
+                        let di = self.pixel_element_index(
+                            dst_area.t + r as int32,
+                            dst_area.l + c as int32,
+                            (dst_plane as i64 + p) as uint32,
+                        )?;
                         self.data.set_u32(di, src.data.get_u32(si));
                     });
                 }
@@ -759,32 +854,64 @@ impl DngPixelBuffer {
             match self.pixel_type {
                 ttShort => {
                     for_each_pixel!(r, c, p, {
-                        let si = src.pixel_element_index(src_area.t + r as int32, src_area.l + c as int32, (src_plane as i64 + p) as uint32)?;
-                        let di = self.pixel_element_index(dst_area.t + r as int32, dst_area.l + c as int32, (dst_plane as i64 + p) as uint32)?;
+                        let si = src.pixel_element_index(
+                            src_area.t + r as int32,
+                            src_area.l + c as int32,
+                            (src_plane as i64 + p) as uint32,
+                        )?;
+                        let di = self.pixel_element_index(
+                            dst_area.t + r as int32,
+                            dst_area.l + c as int32,
+                            (dst_plane as i64 + p) as uint32,
+                        )?;
                         self.data.set_u16(di, src.data.get_u8(si) as u16);
                     });
                 }
                 ttSShort => {
                     // 8-bit to signed 16: toggle the sign bit (bias by 0x8000).
                     for_each_pixel!(r, c, p, {
-                        let si = src.pixel_element_index(src_area.t + r as int32, src_area.l + c as int32, (src_plane as i64 + p) as uint32)?;
-                        let di = self.pixel_element_index(dst_area.t + r as int32, dst_area.l + c as int32, (dst_plane as i64 + p) as uint32)?;
+                        let si = src.pixel_element_index(
+                            src_area.t + r as int32,
+                            src_area.l + c as int32,
+                            (src_plane as i64 + p) as uint32,
+                        )?;
+                        let di = self.pixel_element_index(
+                            dst_area.t + r as int32,
+                            dst_area.l + c as int32,
+                            (dst_plane as i64 + p) as uint32,
+                        )?;
                         let x = src.data.get_u8(si) as u16;
                         self.data.set_i16(di, (x ^ 0x8000) as i16);
                     });
                 }
                 ttLong => {
                     for_each_pixel!(r, c, p, {
-                        let si = src.pixel_element_index(src_area.t + r as int32, src_area.l + c as int32, (src_plane as i64 + p) as uint32)?;
-                        let di = self.pixel_element_index(dst_area.t + r as int32, dst_area.l + c as int32, (dst_plane as i64 + p) as uint32)?;
+                        let si = src.pixel_element_index(
+                            src_area.t + r as int32,
+                            src_area.l + c as int32,
+                            (src_plane as i64 + p) as uint32,
+                        )?;
+                        let di = self.pixel_element_index(
+                            dst_area.t + r as int32,
+                            dst_area.l + c as int32,
+                            (dst_plane as i64 + p) as uint32,
+                        )?;
                         self.data.set_u32(di, src.data.get_u8(si) as u32);
                     });
                 }
                 ttFloat => {
                     let scale = 1.0f32 / src.pixel_range() as real32;
                     for_each_pixel!(r, c, p, {
-                        let si = src.pixel_element_index(src_area.t + r as int32, src_area.l + c as int32, (src_plane as i64 + p) as uint32)?;
-                        let di = self.pixel_element_index(dst_area.t + r as int32, dst_area.l + c as int32, (dst_plane as i64 + p) as uint32)?;
+                        let si = src.pixel_element_index(
+                            src_area.t + r as int32,
+                            src_area.l + c as int32,
+                            (src_plane as i64 + p) as uint32,
+                        )?;
+                        let di = self.pixel_element_index(
+                            dst_area.t + r as int32,
+                            dst_area.l + c as int32,
+                            (dst_plane as i64 + p) as uint32,
+                        )?;
                         self.data.set_f32(di, scale * src.data.get_u8(si) as real32);
                     });
                 }
@@ -796,8 +923,16 @@ impl DngPixelBuffer {
                     // Truncate to the low byte (little-endian host behavior
                     // of the C++ `+ (qDNGBigEndian ? 1 : 0)` pointer offset).
                     for_each_pixel!(r, c, p, {
-                        let si = src.pixel_element_index(src_area.t + r as int32, src_area.l + c as int32, (src_plane as i64 + p) as uint32)?;
-                        let di = self.pixel_element_index(dst_area.t + r as int32, dst_area.l + c as int32, (dst_plane as i64 + p) as uint32)?;
+                        let si = src.pixel_element_index(
+                            src_area.t + r as int32,
+                            src_area.l + c as int32,
+                            (src_plane as i64 + p) as uint32,
+                        )?;
+                        let di = self.pixel_element_index(
+                            dst_area.t + r as int32,
+                            dst_area.l + c as int32,
+                            (dst_plane as i64 + p) as uint32,
+                        )?;
                         let x = src.data.get_u16(si);
                         self.data.set_u8(di, (x & 0xFF) as uint8);
                     });
@@ -805,25 +940,50 @@ impl DngPixelBuffer {
                 ttSShort => {
                     // 16-bit to signed 16: toggle the sign bit.
                     for_each_pixel!(r, c, p, {
-                        let si = src.pixel_element_index(src_area.t + r as int32, src_area.l + c as int32, (src_plane as i64 + p) as uint32)?;
-                        let di = self.pixel_element_index(dst_area.t + r as int32, dst_area.l + c as int32, (dst_plane as i64 + p) as uint32)?;
+                        let si = src.pixel_element_index(
+                            src_area.t + r as int32,
+                            src_area.l + c as int32,
+                            (src_plane as i64 + p) as uint32,
+                        )?;
+                        let di = self.pixel_element_index(
+                            dst_area.t + r as int32,
+                            dst_area.l + c as int32,
+                            (dst_plane as i64 + p) as uint32,
+                        )?;
                         let x = src.data.get_u16(si);
                         self.data.set_i16(di, (x ^ 0x8000) as i16);
                     });
                 }
                 ttLong => {
                     for_each_pixel!(r, c, p, {
-                        let si = src.pixel_element_index(src_area.t + r as int32, src_area.l + c as int32, (src_plane as i64 + p) as uint32)?;
-                        let di = self.pixel_element_index(dst_area.t + r as int32, dst_area.l + c as int32, (dst_plane as i64 + p) as uint32)?;
+                        let si = src.pixel_element_index(
+                            src_area.t + r as int32,
+                            src_area.l + c as int32,
+                            (src_plane as i64 + p) as uint32,
+                        )?;
+                        let di = self.pixel_element_index(
+                            dst_area.t + r as int32,
+                            dst_area.l + c as int32,
+                            (dst_plane as i64 + p) as uint32,
+                        )?;
                         self.data.set_u32(di, src.data.get_u16(si) as u32);
                     });
                 }
                 ttFloat => {
                     let scale = 1.0f32 / src.pixel_range() as real32;
                     for_each_pixel!(r, c, p, {
-                        let si = src.pixel_element_index(src_area.t + r as int32, src_area.l + c as int32, (src_plane as i64 + p) as uint32)?;
-                        let di = self.pixel_element_index(dst_area.t + r as int32, dst_area.l + c as int32, (dst_plane as i64 + p) as uint32)?;
-                        self.data.set_f32(di, scale * src.data.get_u16(si) as real32);
+                        let si = src.pixel_element_index(
+                            src_area.t + r as int32,
+                            src_area.l + c as int32,
+                            (src_plane as i64 + p) as uint32,
+                        )?;
+                        let di = self.pixel_element_index(
+                            dst_area.t + r as int32,
+                            dst_area.l + c as int32,
+                            (dst_plane as i64 + p) as uint32,
+                        )?;
+                        self.data
+                            .set_f32(di, scale * src.data.get_u16(si) as real32);
                     });
                 }
                 _ => return Err(not_yet()),
@@ -832,8 +992,16 @@ impl DngPixelBuffer {
             match self.pixel_type {
                 ttByte => {
                     for_each_pixel!(r, c, p, {
-                        let si = src.pixel_element_index(src_area.t + r as int32, src_area.l + c as int32, (src_plane as i64 + p) as uint32)?;
-                        let di = self.pixel_element_index(dst_area.t + r as int32, dst_area.l + c as int32, (dst_plane as i64 + p) as uint32)?;
+                        let si = src.pixel_element_index(
+                            src_area.t + r as int32,
+                            src_area.l + c as int32,
+                            (src_plane as i64 + p) as uint32,
+                        )?;
+                        let di = self.pixel_element_index(
+                            dst_area.t + r as int32,
+                            dst_area.l + c as int32,
+                            (dst_plane as i64 + p) as uint32,
+                        )?;
                         let x = src.data.get_i16(si);
                         self.data.set_u8(di, (x as u16 & 0xFF) as uint8);
                     });
@@ -842,8 +1010,16 @@ impl DngPixelBuffer {
                     // Moving between signed and unsigned 16-bit just toggles
                     // the sign bit (same "backwards" bottleneck in C++).
                     for_each_pixel!(r, c, p, {
-                        let si = src.pixel_element_index(src_area.t + r as int32, src_area.l + c as int32, (src_plane as i64 + p) as uint32)?;
-                        let di = self.pixel_element_index(dst_area.t + r as int32, dst_area.l + c as int32, (dst_plane as i64 + p) as uint32)?;
+                        let si = src.pixel_element_index(
+                            src_area.t + r as int32,
+                            src_area.l + c as int32,
+                            (src_plane as i64 + p) as uint32,
+                        )?;
+                        let di = self.pixel_element_index(
+                            dst_area.t + r as int32,
+                            dst_area.l + c as int32,
+                            (dst_plane as i64 + p) as uint32,
+                        )?;
                         let x = src.data.get_i16(si);
                         self.data.set_u16(di, (x as u16) ^ 0x8000);
                     });
@@ -851,8 +1027,16 @@ impl DngPixelBuffer {
                 ttFloat => {
                     let scale = 1.0f32 / src.pixel_range() as real32;
                     for_each_pixel!(r, c, p, {
-                        let si = src.pixel_element_index(src_area.t + r as int32, src_area.l + c as int32, (src_plane as i64 + p) as uint32)?;
-                        let di = self.pixel_element_index(dst_area.t + r as int32, dst_area.l + c as int32, (dst_plane as i64 + p) as uint32)?;
+                        let si = src.pixel_element_index(
+                            src_area.t + r as int32,
+                            src_area.l + c as int32,
+                            (src_plane as i64 + p) as uint32,
+                        )?;
+                        let di = self.pixel_element_index(
+                            dst_area.t + r as int32,
+                            dst_area.l + c as int32,
+                            (dst_plane as i64 + p) as uint32,
+                        )?;
                         let x = src.data.get_i16(si) as i64 + 32768;
                         self.data.set_f32(di, scale * x as real32);
                     });
@@ -863,16 +1047,32 @@ impl DngPixelBuffer {
             match self.pixel_type {
                 ttByte => {
                     for_each_pixel!(r, c, p, {
-                        let si = src.pixel_element_index(src_area.t + r as int32, src_area.l + c as int32, (src_plane as i64 + p) as uint32)?;
-                        let di = self.pixel_element_index(dst_area.t + r as int32, dst_area.l + c as int32, (dst_plane as i64 + p) as uint32)?;
+                        let si = src.pixel_element_index(
+                            src_area.t + r as int32,
+                            src_area.l + c as int32,
+                            (src_plane as i64 + p) as uint32,
+                        )?;
+                        let di = self.pixel_element_index(
+                            dst_area.t + r as int32,
+                            dst_area.l + c as int32,
+                            (dst_plane as i64 + p) as uint32,
+                        )?;
                         let x = src.data.get_u32(si);
                         self.data.set_u8(di, (x & 0xFF) as uint8);
                     });
                 }
                 ttShort => {
                     for_each_pixel!(r, c, p, {
-                        let si = src.pixel_element_index(src_area.t + r as int32, src_area.l + c as int32, (src_plane as i64 + p) as uint32)?;
-                        let di = self.pixel_element_index(dst_area.t + r as int32, dst_area.l + c as int32, (dst_plane as i64 + p) as uint32)?;
+                        let si = src.pixel_element_index(
+                            src_area.t + r as int32,
+                            src_area.l + c as int32,
+                            (src_plane as i64 + p) as uint32,
+                        )?;
+                        let di = self.pixel_element_index(
+                            dst_area.t + r as int32,
+                            dst_area.l + c as int32,
+                            (dst_plane as i64 + p) as uint32,
+                        )?;
                         let x = src.data.get_u32(si);
                         self.data.set_u16(di, (x & 0xFFFF) as u16);
                     });
@@ -884,26 +1084,52 @@ impl DngPixelBuffer {
                 ttByte => {
                     let scale = self.pixel_range() as real32;
                     for_each_pixel!(r, c, p, {
-                        let si = src.pixel_element_index(src_area.t + r as int32, src_area.l + c as int32, (src_plane as i64 + p) as uint32)?;
-                        let di = self.pixel_element_index(dst_area.t + r as int32, dst_area.l + c as int32, (dst_plane as i64 + p) as uint32)?;
+                        let si = src.pixel_element_index(
+                            src_area.t + r as int32,
+                            src_area.l + c as int32,
+                            (src_plane as i64 + p) as uint32,
+                        )?;
+                        let di = self.pixel_element_index(
+                            dst_area.t + r as int32,
+                            dst_area.l + c as int32,
+                            (dst_plane as i64 + p) as uint32,
+                        )?;
                         let x = src.data.get_f32(si);
-                        self.data.set_u8(di, (pin_overrange(x) * scale + 0.5) as uint8);
+                        self.data
+                            .set_u8(di, (pin_overrange(x) * scale + 0.5) as uint8);
                     });
                 }
                 ttShort => {
                     let scale = self.pixel_range() as real32;
                     for_each_pixel!(r, c, p, {
-                        let si = src.pixel_element_index(src_area.t + r as int32, src_area.l + c as int32, (src_plane as i64 + p) as uint32)?;
-                        let di = self.pixel_element_index(dst_area.t + r as int32, dst_area.l + c as int32, (dst_plane as i64 + p) as uint32)?;
+                        let si = src.pixel_element_index(
+                            src_area.t + r as int32,
+                            src_area.l + c as int32,
+                            (src_plane as i64 + p) as uint32,
+                        )?;
+                        let di = self.pixel_element_index(
+                            dst_area.t + r as int32,
+                            dst_area.l + c as int32,
+                            (dst_plane as i64 + p) as uint32,
+                        )?;
                         let x = src.data.get_f32(si);
-                        self.data.set_u16(di, (pin_overrange(x) * scale + 0.5) as u16);
+                        self.data
+                            .set_u16(di, (pin_overrange(x) * scale + 0.5) as u16);
                     });
                 }
                 ttSShort => {
                     let scale = self.pixel_range() as real32;
                     for_each_pixel!(r, c, p, {
-                        let si = src.pixel_element_index(src_area.t + r as int32, src_area.l + c as int32, (src_plane as i64 + p) as uint32)?;
-                        let di = self.pixel_element_index(dst_area.t + r as int32, dst_area.l + c as int32, (dst_plane as i64 + p) as uint32)?;
+                        let si = src.pixel_element_index(
+                            src_area.t + r as int32,
+                            src_area.l + c as int32,
+                            (src_plane as i64 + p) as uint32,
+                        )?;
+                        let di = self.pixel_element_index(
+                            dst_area.t + r as int32,
+                            dst_area.l + c as int32,
+                            (dst_plane as i64 + p) as uint32,
+                        )?;
                         let x = src.data.get_f32(si);
                         let xi = (pin_overrange(x) * scale + 0.5) as int32;
                         self.data.set_i16(di, ((xi as u16) ^ 0x8000) as i16);
@@ -1037,29 +1263,38 @@ impl DngPixelBuffer {
     }
 
     /// `RepeatSubArea (subArea, repeatV, repeatH)`.
-    pub fn repeat_sub_area(&mut self, sub_area: DngRect, repeat_v: uint32, repeat_h: uint32) -> DngResult<()> {
+    pub fn repeat_sub_area(
+        &mut self,
+        sub_area: DngRect,
+        repeat_v: uint32,
+        repeat_h: uint32,
+    ) -> DngResult<()> {
         let area = self.area;
 
         if area.t < sub_area.t {
-            let src = DngRect::from_corners(sub_area.t, area.l, sub_area.t + repeat_v as int32, area.r);
+            let src =
+                DngRect::from_corners(sub_area.t, area.l, sub_area.t + repeat_v as int32, area.r);
             let dst = DngRect::from_corners(area.t, area.l, sub_area.t, area.r);
             self.repeat_area(src, dst)?;
         }
 
         if area.b > sub_area.b {
-            let src = DngRect::from_corners(sub_area.b - repeat_v as int32, area.l, sub_area.b, area.r);
+            let src =
+                DngRect::from_corners(sub_area.b - repeat_v as int32, area.l, sub_area.b, area.r);
             let dst = DngRect::from_corners(sub_area.b, area.l, area.b, area.r);
             self.repeat_area(src, dst)?;
         }
 
         if area.l < sub_area.l {
-            let src = DngRect::from_corners(area.t, sub_area.l, area.b, sub_area.l + repeat_h as int32);
+            let src =
+                DngRect::from_corners(area.t, sub_area.l, area.b, sub_area.l + repeat_h as int32);
             let dst = DngRect::from_corners(area.t, area.l, area.b, sub_area.l);
             self.repeat_area(src, dst)?;
         }
 
         if area.r > sub_area.r {
-            let src = DngRect::from_corners(area.t, sub_area.r - repeat_h as int32, area.b, sub_area.r);
+            let src =
+                DngRect::from_corners(area.t, sub_area.r - repeat_h as int32, area.b, sub_area.r);
             let dst = DngRect::from_corners(area.t, sub_area.r, area.b, area.r);
             self.repeat_area(src, dst)?;
         }
@@ -1186,9 +1421,19 @@ impl DngPixelBuffer {
                 for row in 0..rows as i64 {
                     for col in 0..cols as i64 {
                         for p in 0..planes as i64 {
-                            let a = self.pixel_element_index(area.t + row as int32, area.l + col as int32, (plane as i64 + p) as uint32)?;
-                            let b = rhs.pixel_element_index(area.t + row as int32, area.l + col as int32, (plane as i64 + p) as uint32)?;
-                            let diff = (self.data.$get_a(a) as real64 - rhs.data.$get_b(b) as real64).abs();
+                            let a = self.pixel_element_index(
+                                area.t + row as int32,
+                                area.l + col as int32,
+                                (plane as i64 + p) as uint32,
+                            )?;
+                            let b = rhs.pixel_element_index(
+                                area.t + row as int32,
+                                area.l + col as int32,
+                                (plane as i64 + p) as uint32,
+                            )?;
+                            let diff = (self.data.$get_a(a) as real64
+                                - rhs.data.$get_b(b) as real64)
+                                .abs();
                             if diff > result {
                                 result = diff;
                             }
@@ -1207,8 +1452,16 @@ impl DngPixelBuffer {
                 for row in 0..rows as i64 {
                     for col in 0..cols as i64 {
                         for p in 0..planes as i64 {
-                            let a = self.pixel_element_index(area.t + row as int32, area.l + col as int32, (plane as i64 + p) as uint32)?;
-                            let b = rhs.pixel_element_index(area.t + row as int32, area.l + col as int32, (plane as i64 + p) as uint32)?;
+                            let a = self.pixel_element_index(
+                                area.t + row as int32,
+                                area.l + col as int32,
+                                (plane as i64 + p) as uint32,
+                            )?;
+                            let b = rhs.pixel_element_index(
+                                area.t + row as int32,
+                                area.l + col as int32,
+                                (plane as i64 + p) as uint32,
+                            )?;
                             let diff = (self.data.get_u32(a) as i32 as real64
                                 - rhs.data.get_u32(b) as i32 as real64)
                                 .abs();
@@ -1224,9 +1477,19 @@ impl DngPixelBuffer {
                 for row in 0..rows as i64 {
                     for col in 0..cols as i64 {
                         for p in 0..planes as i64 {
-                            let a = self.pixel_element_index(area.t + row as int32, area.l + col as int32, (plane as i64 + p) as uint32)?;
-                            let b = rhs.pixel_element_index(area.t + row as int32, area.l + col as int32, (plane as i64 + p) as uint32)?;
-                            let diff = (self.data.get_f32(a) as real64 - rhs.data.get_f32(b) as real64).abs();
+                            let a = self.pixel_element_index(
+                                area.t + row as int32,
+                                area.l + col as int32,
+                                (plane as i64 + p) as uint32,
+                            )?;
+                            let b = rhs.pixel_element_index(
+                                area.t + row as int32,
+                                area.l + col as int32,
+                                (plane as i64 + p) as uint32,
+                            )?;
+                            let diff = (self.data.get_f32(a) as real64
+                                - rhs.data.get_f32(b) as real64)
+                                .abs();
                             if diff > result {
                                 result = diff;
                             }
@@ -1259,7 +1522,12 @@ mod tests {
         let area = rect(0, 0, 4, 6);
 
         let b = DngPixelBuffer::with_planar_config(
-            area, 0, 3, ttShort, pcInterleaved, PixelData::U16(vec![0; 6 * 4 * 3]),
+            area,
+            0,
+            3,
+            ttShort,
+            pcInterleaved,
+            PixelData::U16(vec![0; 6 * 4 * 3]),
         )
         .unwrap();
         assert_eq!(b.col_step, 3);
@@ -1267,7 +1535,12 @@ mod tests {
         assert_eq!(b.plane_step, 1);
 
         let b = DngPixelBuffer::with_planar_config(
-            area, 0, 3, ttShort, pcPlanar, PixelData::U16(vec![0; 6 * 4 * 3]),
+            area,
+            0,
+            3,
+            ttShort,
+            pcPlanar,
+            PixelData::U16(vec![0; 6 * 4 * 3]),
         )
         .unwrap();
         assert_eq!(b.col_step, 1);
@@ -1275,33 +1548,57 @@ mod tests {
         assert_eq!(b.plane_step, 24);
 
         let b = DngPixelBuffer::with_planar_config(
-            area, 0, 3, ttShort, pcRowInterleaved, PixelData::U16(vec![0; 6 * 4 * 3]),
+            area,
+            0,
+            3,
+            ttShort,
+            pcRowInterleaved,
+            PixelData::U16(vec![0; 6 * 4 * 3]),
         )
         .unwrap();
         assert_eq!(b.plane_step, 6);
         assert_eq!(b.row_step, 18);
 
         // Invalid config.
-        assert!(DngPixelBuffer::with_planar_config(area, 0, 3, ttShort, 99, PixelData::U16(vec![0; 72])).is_err());
+        assert!(DngPixelBuffer::with_planar_config(
+            area,
+            0,
+            3,
+            ttShort,
+            99,
+            PixelData::U16(vec![0; 72])
+        )
+        .is_err());
     }
 
     #[test]
     fn pixel_range() {
         let area = rect(0, 0, 2, 2);
-        let b = DngPixelBuffer::new_interleaved(area, 0, 1, ttByte, PixelData::U8(vec![0; 4])).unwrap();
+        let b =
+            DngPixelBuffer::new_interleaved(area, 0, 1, ttByte, PixelData::U8(vec![0; 4])).unwrap();
         assert_eq!(b.pixel_range(), 0xFF);
-        let b = DngPixelBuffer::new_interleaved(area, 0, 1, ttShort, PixelData::U16(vec![0; 4])).unwrap();
+        let b = DngPixelBuffer::new_interleaved(area, 0, 1, ttShort, PixelData::U16(vec![0; 4]))
+            .unwrap();
         assert_eq!(b.pixel_range(), 0xFFFF);
-        let b = DngPixelBuffer::new_interleaved(area, 0, 1, ttLong, PixelData::U32(vec![0; 4])).unwrap();
+        let b = DngPixelBuffer::new_interleaved(area, 0, 1, ttLong, PixelData::U32(vec![0; 4]))
+            .unwrap();
         assert_eq!(b.pixel_range(), 0xFFFFFFFF);
-        let b = DngPixelBuffer::new_interleaved(area, 0, 1, ttFloat, PixelData::F32(vec![0.0; 4])).unwrap();
+        let b = DngPixelBuffer::new_interleaved(area, 0, 1, ttFloat, PixelData::F32(vec![0.0; 4]))
+            .unwrap();
         assert_eq!(b.pixel_range(), 0);
     }
 
     #[test]
     fn set_constant_and_access() {
         let area = rect(2, 3, 6, 9);
-        let mut b = DngPixelBuffer::new_interleaved(area, 0, 2, ttShort, PixelData::U16(vec![0; 4 * 6 * 2])).unwrap();
+        let mut b = DngPixelBuffer::new_interleaved(
+            area,
+            0,
+            2,
+            ttShort,
+            PixelData::U16(vec![0; 4 * 6 * 2]),
+        )
+        .unwrap();
 
         b.set_constant(rect(3, 4, 5, 7), 0, 2, 1234).unwrap();
 
@@ -1318,7 +1615,9 @@ mod tests {
     #[test]
     fn set_zero_sshort_bias() {
         let area = rect(0, 0, 2, 2);
-        let mut b = DngPixelBuffer::new_interleaved(area, 0, 1, ttSShort, PixelData::I16(vec![0; 4])).unwrap();
+        let mut b =
+            DngPixelBuffer::new_interleaved(area, 0, 1, ttSShort, PixelData::I16(vec![0; 4]))
+                .unwrap();
         b.set_zero(area, 0, 1).unwrap();
         assert_eq!(b.const_pixel_i16(0, 0, 0).unwrap(), -32768); // 0x8000
     }
@@ -1327,12 +1626,16 @@ mod tests {
     fn copy_area_u16_to_f32() {
         let area = rect(0, 0, 2, 3);
 
-        let mut src = DngPixelBuffer::new_interleaved(area, 0, 1, ttShort, PixelData::U16(vec![0; 6])).unwrap();
+        let mut src =
+            DngPixelBuffer::new_interleaved(area, 0, 1, ttShort, PixelData::U16(vec![0; 6]))
+                .unwrap();
         src.dirty_pixel_u16(0, 0, 0, 0xFFFF).unwrap();
         src.dirty_pixel_u16(0, 1, 0, 0x8000).unwrap();
         src.dirty_pixel_u16(0, 2, 0, 0).unwrap();
 
-        let mut dst = DngPixelBuffer::new_interleaved(area, 0, 1, ttFloat, PixelData::F32(vec![0.0; 6])).unwrap();
+        let mut dst =
+            DngPixelBuffer::new_interleaved(area, 0, 1, ttFloat, PixelData::F32(vec![0.0; 6]))
+                .unwrap();
         dst.copy_area(&src, area, 0, 0, 1).unwrap();
 
         assert!((dst.const_pixel_f32(0, 0, 0).unwrap() - 1.0).abs() < 1e-6);
@@ -1344,14 +1647,18 @@ mod tests {
     fn copy_area_f32_to_u16_white_clamp() {
         let area = rect(0, 0, 1, 5);
 
-        let mut src = DngPixelBuffer::new_interleaved(area, 0, 1, ttFloat, PixelData::F32(vec![0.0; 5])).unwrap();
+        let mut src =
+            DngPixelBuffer::new_interleaved(area, 0, 1, ttFloat, PixelData::F32(vec![0.0; 5]))
+                .unwrap();
         src.dirty_pixel_f32(0, 0, 0, 0.0).unwrap();
         src.dirty_pixel_f32(0, 1, 0, 1.0).unwrap();
         src.dirty_pixel_f32(0, 2, 0, 0.5).unwrap();
         src.dirty_pixel_f32(0, 3, 0, 2.0).unwrap(); // overrange -> clamps to max
         src.dirty_pixel_f32(0, 4, 0, -1.0).unwrap(); // -> clamps to 0
 
-        let mut dst = DngPixelBuffer::new_interleaved(area, 0, 1, ttShort, PixelData::U16(vec![0; 5])).unwrap();
+        let mut dst =
+            DngPixelBuffer::new_interleaved(area, 0, 1, ttShort, PixelData::U16(vec![0; 5]))
+                .unwrap();
         dst.copy_area(&src, area, 0, 0, 1).unwrap();
 
         assert_eq!(dst.const_pixel_u16(0, 0, 0).unwrap(), 0);
@@ -1365,11 +1672,15 @@ mod tests {
     fn copy_area_short_sshort_sign_bit() {
         let area = rect(0, 0, 2, 2);
 
-        let mut src = DngPixelBuffer::new_interleaved(area, 0, 1, ttShort, PixelData::U16(vec![0; 4])).unwrap();
+        let mut src =
+            DngPixelBuffer::new_interleaved(area, 0, 1, ttShort, PixelData::U16(vec![0; 4]))
+                .unwrap();
         src.dirty_pixel_u16(0, 0, 0, 0).unwrap();
         src.dirty_pixel_u16(0, 1, 0, 0xFFFF).unwrap();
 
-        let mut dst = DngPixelBuffer::new_interleaved(area, 0, 1, ttSShort, PixelData::I16(vec![0; 4])).unwrap();
+        let mut dst =
+            DngPixelBuffer::new_interleaved(area, 0, 1, ttSShort, PixelData::I16(vec![0; 4]))
+                .unwrap();
         dst.copy_area(&src, area, 0, 0, 1).unwrap();
 
         // Sign bit toggled: 0 -> 0x8000 (i16::MIN), 0xFFFF -> 0x7FFF (max).
@@ -1377,7 +1688,9 @@ mod tests {
         assert_eq!(dst.const_pixel_i16(0, 1, 0).unwrap(), i16::MAX);
 
         // And back.
-        let mut back = DngPixelBuffer::new_interleaved(area, 0, 1, ttShort, PixelData::U16(vec![0; 4])).unwrap();
+        let mut back =
+            DngPixelBuffer::new_interleaved(area, 0, 1, ttShort, PixelData::U16(vec![0; 4]))
+                .unwrap();
         back.copy_area(&dst, area, 0, 0, 1).unwrap();
         assert_eq!(back.const_pixel_u16(0, 0, 0).unwrap(), 0);
         assert_eq!(back.const_pixel_u16(0, 1, 0).unwrap(), 0xFFFF);
@@ -1387,10 +1700,13 @@ mod tests {
     fn copy_area_truncation_semantics() {
         // Short -> Byte keeps the LOW byte (no scaling) per C++.
         let area = rect(0, 0, 1, 2);
-        let mut src = DngPixelBuffer::new_interleaved(area, 0, 1, ttShort, PixelData::U16(vec![0; 2])).unwrap();
+        let mut src =
+            DngPixelBuffer::new_interleaved(area, 0, 1, ttShort, PixelData::U16(vec![0; 2]))
+                .unwrap();
         src.dirty_pixel_u16(0, 0, 0, 0x12FF).unwrap();
 
-        let mut dst = DngPixelBuffer::new_interleaved(area, 0, 1, ttByte, PixelData::U8(vec![0; 2])).unwrap();
+        let mut dst =
+            DngPixelBuffer::new_interleaved(area, 0, 1, ttByte, PixelData::U8(vec![0; 2])).unwrap();
         dst.copy_area(&src, area, 0, 0, 1).unwrap();
         assert_eq!(dst.const_pixel_u8(0, 0, 0).unwrap(), 0xFF);
     }
@@ -1399,7 +1715,9 @@ mod tests {
     fn repeat_area_tiling() {
         // 2x2 source pattern repeated into 4x4.
         let buf_area = rect(0, 0, 4, 4);
-        let mut buf = DngPixelBuffer::new_interleaved(buf_area, 0, 1, ttByte, PixelData::U8(vec![0; 16])).unwrap();
+        let mut buf =
+            DngPixelBuffer::new_interleaved(buf_area, 0, 1, ttByte, PixelData::U8(vec![0; 16]))
+                .unwrap();
 
         // Fill a 2x2 region at (1,1) with a recognizable pattern.
         let src_area = rect(1, 1, 3, 3);
@@ -1436,19 +1754,24 @@ mod tests {
     #[test]
     fn shift_right_16() {
         let area = rect(0, 0, 2, 2);
-        let mut b = DngPixelBuffer::new_interleaved(area, 0, 1, ttShort, PixelData::U16(vec![0xFFFF; 4])).unwrap();
+        let mut b =
+            DngPixelBuffer::new_interleaved(area, 0, 1, ttShort, PixelData::U16(vec![0xFFFF; 4]))
+                .unwrap();
         b.shift_right(4).unwrap();
         assert_eq!(b.const_pixel_u16(0, 0, 0).unwrap(), 0x0FFF);
 
         // Unsupported type.
-        let mut f = DngPixelBuffer::new_interleaved(area, 0, 1, ttFloat, PixelData::F32(vec![0.0; 4])).unwrap();
+        let mut f =
+            DngPixelBuffer::new_interleaved(area, 0, 1, ttFloat, PixelData::F32(vec![0.0; 4]))
+                .unwrap();
         assert!(f.shift_right(1).is_err());
     }
 
     #[test]
     fn flips() {
         let area = rect(0, 0, 2, 3);
-        let mut b = DngPixelBuffer::new_interleaved(area, 0, 1, ttByte, PixelData::U8(vec![0; 6])).unwrap();
+        let mut b =
+            DngPixelBuffer::new_interleaved(area, 0, 1, ttByte, PixelData::U8(vec![0; 6])).unwrap();
         for col in 0..3 {
             b.dirty_pixel_u8(0, col, 0, col as u8 + 1).unwrap();
         }
@@ -1459,7 +1782,8 @@ mod tests {
         assert_eq!(b.const_pixel_u8(0, 2, 0).unwrap(), 1);
         assert_eq!(b.const_pixel_u8(0, 0, 0).unwrap(), 3);
 
-        let mut v = DngPixelBuffer::new_interleaved(area, 0, 1, ttByte, PixelData::U8(vec![0; 6])).unwrap();
+        let mut v =
+            DngPixelBuffer::new_interleaved(area, 0, 1, ttByte, PixelData::U8(vec![0; 6])).unwrap();
         v.dirty_pixel_u8(0, 0, 0, 11).unwrap();
         v.dirty_pixel_u8(1, 0, 0, 22).unwrap();
         v.flip_v().unwrap();
@@ -1471,8 +1795,11 @@ mod tests {
     #[test]
     fn equal_and_max_difference() {
         let area = rect(0, 0, 2, 2);
-        let a = DngPixelBuffer::new_interleaved(area, 0, 1, ttShort, PixelData::U16(vec![100; 4])).unwrap();
-        let mut b = DngPixelBuffer::new_interleaved(area, 0, 1, ttShort, PixelData::U16(vec![100; 4])).unwrap();
+        let a = DngPixelBuffer::new_interleaved(area, 0, 1, ttShort, PixelData::U16(vec![100; 4]))
+            .unwrap();
+        let mut b =
+            DngPixelBuffer::new_interleaved(area, 0, 1, ttShort, PixelData::U16(vec![100; 4]))
+                .unwrap();
         assert!(a.equal_area(&b, area, 0, 1).unwrap());
         assert_eq!(a.maximum_difference(&b, area, 0, 1).unwrap(), 0.0);
 
@@ -1481,7 +1808,8 @@ mod tests {
         assert_eq!(a.maximum_difference(&b, area, 0, 1).unwrap(), 90.0);
 
         // Different types -> not equal.
-        let c = DngPixelBuffer::new_interleaved(area, 0, 1, ttByte, PixelData::U8(vec![100; 4])).unwrap();
+        let c = DngPixelBuffer::new_interleaved(area, 0, 1, ttByte, PixelData::U8(vec![100; 4]))
+            .unwrap();
         assert!(!a.equal_area(&c, area, 0, 1).unwrap());
     }
 
@@ -1489,7 +1817,9 @@ mod tests {
     fn repeat_sub_area() {
         // Buffer 0..4, sub area 1..3 with repeat 1: edges replicate.
         let buf_area = rect(0, 0, 4, 4);
-        let mut b = DngPixelBuffer::new_interleaved(buf_area, 0, 1, ttByte, PixelData::U8(vec![0; 16])).unwrap();
+        let mut b =
+            DngPixelBuffer::new_interleaved(buf_area, 0, 1, ttByte, PixelData::U8(vec![0; 16]))
+                .unwrap();
         b.set_constant(rect(1, 1, 3, 3), 0, 1, 5).unwrap();
         b.dirty_pixel_u8(1, 1, 0, 1).unwrap();
         b.dirty_pixel_u8(1, 2, 0, 2).unwrap();

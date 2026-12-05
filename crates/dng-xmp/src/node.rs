@@ -318,7 +318,11 @@ pub(crate) fn remove_last_step(
     let root = &steps[0];
     let root_name = match root {
         PathStep::Root { name, .. } => name.clone(),
-        _ => return Err(XmpError::BadPath("path must start with a root property".into())),
+        _ => {
+            return Err(XmpError::BadPath(
+                "path must start with a root property".into(),
+            ))
+        }
     };
 
     // Deleting the root step: remove from schema map directly.
@@ -601,12 +605,10 @@ impl XmpMeta {
         let steps = crate::path::parse_path(prop).ok()?;
         let node = crate::node::follow_read(self, schema_ns, &steps)?;
         match &node.value {
-            NodeValue::Array { items, .. } => {
-                items.get(index - 1).map(|n| match &n.value {
-                    NodeValue::Simple(s) => s.clone(),
-                    _ => String::new(),
-                })
-            }
+            NodeValue::Array { items, .. } => items.get(index - 1).map(|n| match &n.value {
+                NodeValue::Simple(s) => s.clone(),
+                _ => String::new(),
+            }),
             _ => None,
         }
     }
@@ -634,18 +636,16 @@ impl XmpMeta {
     /// (`AppendArrayItem`). `ordered == true` creates a Seq (ordered),
     /// `false` a Bag. Mirrors the toolkit's handling of "emptied" arrays:
     /// if the array holds a single empty dummy item it is replaced.
-    pub fn append_array_item(
-        &mut self,
-        schema_ns: &str,
-        prop: &str,
-        ordered: bool,
-        value: &str,
-    ) {
+    pub fn append_array_item(&mut self, schema_ns: &str, prop: &str, ordered: bool, value: &str) {
         if let Ok(steps) = crate::path::parse_path(prop) {
             if let Some(node) = crate::node::follow_create(self, schema_ns, &steps) {
                 if !matches!(node.value, NodeValue::Array { .. }) {
                     node.value = NodeValue::Array {
-                        form: if ordered { ArrayForm::Seq } else { ArrayForm::Bag },
+                        form: if ordered {
+                            ArrayForm::Seq
+                        } else {
+                            ArrayForm::Bag
+                        },
                         items: Vec::new(),
                     };
                 }
@@ -753,7 +753,13 @@ impl XmpMeta {
             None => return,
         };
 
-        if !matches!(node.value, NodeValue::Array { form: ArrayForm::Alt, .. }) {
+        if !matches!(
+            node.value,
+            NodeValue::Array {
+                form: ArrayForm::Alt,
+                ..
+            }
+        ) {
             node.value = NodeValue::Array {
                 form: ArrayForm::Alt,
                 items: Vec::new(),
@@ -824,11 +830,11 @@ impl XmpMeta {
     /// schema-prefixed forms like `dc:creator[1]`.
     pub fn iterate_paths(&self, schema_ns: Option<&str>) -> Vec<(String, String)> {
         let mut out = Vec::new();
-        let schemas: Vec<(&String, &std::collections::BTreeMap<String, XmpNode>)> =
-            match schema_ns {
-                Some(ns) => self.schemas.iter().filter(|(u, _)| *u == ns).collect(),
-                None => self.schemas.iter().collect(),
-            };
+        let schemas: Vec<(&String, &std::collections::BTreeMap<String, XmpNode>)> = match schema_ns
+        {
+            Some(ns) => self.schemas.iter().filter(|(u, _)| *u == ns).collect(),
+            None => self.schemas.iter().collect(),
+        };
         for (uri, props) in schemas {
             let prefix = ns::namespace_prefix(uri).unwrap_or_else(|| "ns".to_string());
             for (name, node) in props {

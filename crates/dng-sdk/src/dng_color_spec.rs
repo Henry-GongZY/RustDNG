@@ -21,10 +21,9 @@
 use crate::dng_camera_profile::DngCameraProfile;
 use dng_core::dng_temperature::DngTemperature;
 use dng_core::{
-    abs_real64, bad_format, d50_xy_coord, invert,
-    invert_with_hint, max_real64, pcs_to_xy, pcs_to_xyz, pin_real64, xy_to_xyz,
-    DngError, DngMatrix, DngMatrix3by3, DngResult, DngSRational, DngVector,
-    DngXyCoord,
+    abs_real64, bad_format, d50_xy_coord, invert, invert_with_hint, max_real64, pcs_to_xy,
+    pcs_to_xyz, pin_real64, xy_to_xyz, DngError, DngMatrix, DngMatrix3by3, DngResult, DngSRational,
+    DngVector, DngXyCoord,
 };
 
 /// `MapWhiteMatrix (white1, white2)` — linearized Bradford adaptation.
@@ -57,9 +56,7 @@ pub fn map_white_matrix(white1: &DngXyCoord, white2: &DngXyCoord) -> DngResult<D
 
     let mb_inv = mb.0.inverted()?;
 
-    Ok(DngMatrix3by3(
-        mb_inv.multiply(&a.0)?.multiply(&mb.0)?,
-    ))
+    Ok(DngMatrix3by3(mb_inv.multiply(&a.0)?.multiply(&mb.0)?))
 }
 
 /// The negative-derived inputs the C++ ctor pulls from `dng_negative`.
@@ -201,11 +198,7 @@ impl DngColorSpec {
             spec.analog_balance = DngMatrix::with_dims(channels, channels)?;
 
             for j in 0..channels as usize {
-                let balance = inputs
-                    .analog_balance
-                    .get(j)
-                    .copied()
-                    .unwrap_or(1.0);
+                let balance = inputs.analog_balance.get(j).copied().unwrap_or(1.0);
                 spec.analog_balance.set(j, j, balance);
             }
 
@@ -334,7 +327,10 @@ impl DngColorSpec {
         let white_map = map_white_matrix(&pcs_to_xy(), &self.white_xy)?;
         self.pcs_to_camera = color_matrix.multiply(&white_map.0)?;
 
-        let scale = self.pcs_to_camera.multiply(&pcs_to_xyz().as_column()?)?.max_entry();
+        let scale = self
+            .pcs_to_camera
+            .multiply(&pcs_to_xyz().as_column()?)?
+            .max_entry();
 
         if scale == 0.0 {
             return Err(bad_format());
@@ -644,11 +640,18 @@ mod tests {
         p.set_name("sRGB-like");
         p.set_calibration_illuminant1(21); // D65
         p.set_color_matrix1(
-            &DngMatrix::from_rows(3, 3, &[0.4361, 0.3851, 0.1431, 0.2225, 0.7169, 0.0606, 0.0139, 0.0971, 0.7141])
-                .unwrap(),
+            &DngMatrix::from_rows(
+                3,
+                3,
+                &[
+                    0.4361, 0.3851, 0.1431, 0.2225, 0.7169, 0.0606, 0.0139, 0.0971, 0.7141,
+                ],
+            )
+            .unwrap(),
         );
         p.set_forward_matrix1(
-            &DngMatrix::from_rows(3, 3, &[0.9, 0.05, 0.05, 0.05, 0.9, 0.05, 0.05, 0.05, 0.9]).unwrap(),
+            &DngMatrix::from_rows(3, 3, &[0.9, 0.05, 0.05, 0.05, 0.9, 0.05, 0.05, 0.05, 0.9])
+                .unwrap(),
         );
         p
     }
@@ -705,7 +708,11 @@ mod tests {
 
         spec.set_white_xy(&d65_xy_coord()).unwrap();
         assert_eq!(spec.camera_white().get(0), 1.0);
-        assert_eq!(spec.neutral_to_xy(&DngVector::from_values(&[1.0]).unwrap()).unwrap(), pcs_to_xy());
+        assert_eq!(
+            spec.neutral_to_xy(&DngVector::from_values(&[1.0]).unwrap())
+                .unwrap(),
+            pcs_to_xy()
+        );
     }
 
     #[test]

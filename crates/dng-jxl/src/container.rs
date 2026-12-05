@@ -71,7 +71,9 @@ pub struct ParsedContainer {
 
 pub fn parse_container(bytes: &[u8]) -> Result<ParsedContainer, crate::JxlError> {
     if !is_container(bytes) {
-        return Err(crate::JxlError::Container("missing container signature".into()));
+        return Err(crate::JxlError::Container(
+            "missing container signature".into(),
+        ));
     }
 
     let mut boxes = Vec::new();
@@ -81,14 +83,15 @@ pub fn parse_container(bytes: &[u8]) -> Result<ParsedContainer, crate::JxlError>
     let mut icc = None;
 
     let mut pos = 12usize; // skip the signature (which is the ftyp box itself)
-    // The 12-byte signature IS a complete ftyp box (size 12).
+                           // The 12-byte signature IS a complete ftyp box (size 12).
     boxes.push(Box {
         ty: *b"ftyp",
         content: CONTAINER_SIG[8..12].to_vec(),
     });
 
     while pos + 8 <= bytes.len() {
-        let size32 = u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]);
+        let size32 =
+            u32::from_be_bytes([bytes[pos], bytes[pos + 1], bytes[pos + 2], bytes[pos + 3]]);
         let ty: [u8; 4] = [
             bytes[pos + 4],
             bytes[pos + 5],
@@ -99,7 +102,9 @@ pub fn parse_container(bytes: &[u8]) -> Result<ParsedContainer, crate::JxlError>
         let (header_len, size) = if size32 == 1 {
             // 64-bit largesize.
             if pos + 16 > bytes.len() {
-                return Err(crate::JxlError::Container("truncated largesize header".into()));
+                return Err(crate::JxlError::Container(
+                    "truncated largesize header".into(),
+                ));
             }
             let mut b = [0u8; 8];
             b.copy_from_slice(&bytes[pos + 8..pos + 16]);
@@ -158,7 +163,10 @@ pub fn parse_container(bytes: &[u8]) -> Result<ParsedContainer, crate::JxlError>
             _ => {}
         }
 
-        boxes.push(Box { ty: ty_str, content });
+        boxes.push(Box {
+            ty: ty_str,
+            content,
+        });
         pos += size;
     }
 
@@ -280,7 +288,10 @@ mod tests {
         assert_eq!(parsed.codestream, cs);
         // The Exif box content carries the 4-byte offset prefix written by
         // build_container.
-        assert_eq!(parsed.exif.unwrap(), [0u8; 4].into_iter().chain(exif).collect::<Vec<u8>>());
+        assert_eq!(
+            parsed.exif.unwrap(),
+            [0u8; 4].into_iter().chain(exif).collect::<Vec<u8>>()
+        );
         assert_eq!(parsed.xmp.unwrap(), xmp);
         assert_eq!(parsed.icc.unwrap(), icc);
         // Box order: ftyp, Exif, xml, colr, jxlc (mirrors dng_jxl.cpp order).
@@ -299,12 +310,12 @@ mod tests {
         bytes.extend_from_slice(&CONTAINER_SIG);
         let parts: [Vec<u8>; 2] = [vec![0xA, 0xB], vec![0xC]];
         for (idx, part) in parts.into_iter().enumerate() {
-            let index = if idx == 1 { 0x8000_0000u32 | idx as u32 } else { idx as u32 };
-            let content: Vec<u8> = index
-                .to_be_bytes()
-                .into_iter()
-                .chain(part)
-                .collect();
+            let index = if idx == 1 {
+                0x8000_0000u32 | idx as u32
+            } else {
+                idx as u32
+            };
+            let content: Vec<u8> = index.to_be_bytes().into_iter().chain(part).collect();
             let size = (8 + content.len()) as u32;
             bytes.extend_from_slice(&size.to_be_bytes());
             bytes.extend_from_slice(b"jxlp");

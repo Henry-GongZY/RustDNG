@@ -36,13 +36,6 @@
 //   * `dng_vignette_radial_function` implements dng-core's Dng1dFunction so
 //     the gain LUT is built with the same 1d-table machinery as C++.
 
-use dng_core::{
-    abs_real64, bad_format, lerp_real64, max_int32, max_real32, max_real64, min_int32,
-    min_real32, min_real64, pin_real32, pin_real64, program_error, real64_to_fixed64,
-    round_uint32_f64, Dng1dFunction, DngHost, DngPoint, DngPointReal64, DngRect,
-    DngRectReal64, DngResult, DngStream, DngVector, ImageRef, int32, int64, real32, real64,
-    uint32,
-};
 use dng_core::dng_1d_table::Dng1dTable;
 use dng_core::dng_area_task::DngAreaTask;
 use dng_core::dng_pixel_buffer::DngPixelBuffer;
@@ -53,6 +46,12 @@ use dng_core::dng_sdk_limits::kMaxColorPlanes;
 use dng_core::dng_tag_types::ttFloat;
 use dng_core::dng_tag_values::{dngVersion_1_3_0_0, dngVersion_1_6_0_0, pcRowInterleavedAlignSIMD};
 use dng_core::dng_utils::{max_distance_point_to_rect, round_int32_f64};
+use dng_core::{
+    abs_real64, bad_format, int32, int64, lerp_real64, max_int32, max_real32, max_real64,
+    min_int32, min_real32, min_real64, pin_real32, pin_real64, program_error, real32, real64,
+    real64_to_fixed64, round_uint32_f64, uint32, Dng1dFunction, DngHost, DngPoint, DngPointReal64,
+    DngRect, DngRectReal64, DngResult, DngStream, DngVector, ImageRef,
+};
 
 use crate::dng_negative::DngNegative;
 use crate::dng_opcodes::{
@@ -214,11 +213,8 @@ pub trait DngWarpParams: Send + Sync {
     fn max_src_radius_gap(&self, max_dst_gap: real64) -> real64;
 
     /// `MaxSrcTanGap (minDst, maxDst)`.
-    fn max_src_tan_gap(
-        &self,
-        min_dst: &DngPointReal64,
-        max_dst: &DngPointReal64,
-    ) -> DngPointReal64;
+    fn max_src_tan_gap(&self, min_dst: &DngPointReal64, max_dst: &DngPointReal64)
+        -> DngPointReal64;
 
     /// `SafeMinRatio ()`.
     fn safe_min_ratio(&self) -> real64;
@@ -269,9 +265,7 @@ impl DngWarpParamsRadial {
         let min_valid_radius = self.valid_range[plane as usize][0];
         let max_valid_radius = self.valid_range[plane as usize][1];
 
-        0.0 <= min_valid_radius
-            && min_valid_radius < max_valid_radius
-            && max_valid_radius <= 1.0
+        0.0 <= min_valid_radius && min_valid_radius < max_valid_radius && max_valid_radius <= 1.0
     }
 
     /// `IsNOP (plane)`.
@@ -359,8 +353,7 @@ impl DngWarpParamsRadial {
 
         // Check valid range.
 
-        if self.valid_range[plane as usize][0] != 0.0
-            || self.valid_range[plane as usize][1] != 1.0
+        if self.valid_range[plane as usize][0] != 0.0 || self.valid_range[plane as usize][1] != 1.0
         {
             return false;
         }
@@ -688,11 +681,7 @@ impl DngWarpParamsFisheye {
     }
 
     /// `dng_warp_params_fisheye (planes, radParams, center)`.
-    pub fn with_params(
-        planes: uint32,
-        rad_params: &[DngVector],
-        center: &DngPointReal64,
-    ) -> Self {
+    pub fn with_params(planes: uint32, rad_params: &[DngVector], center: &DngPointReal64) -> Self {
         let mut result = DngWarpParamsFisheye {
             planes_count: planes,
             center_point: *center,
@@ -911,8 +900,8 @@ impl DngFilterWarp {
         let norm_radius = {
             let mut square_bounds = bounds;
 
-            square_bounds.b = square_bounds.t
-                + round_int32_f64(pixel_scale_v * square_bounds.h() as real64);
+            square_bounds.b =
+                square_bounds.t + round_int32_f64(pixel_scale_v * square_bounds.h() as real64);
 
             let square_center = DngPointReal64::new(
                 lerp_real64(
@@ -964,10 +953,8 @@ impl DngFilterWarp {
     fn get_src_pixel_position(&self, dst: &DngPointReal64, plane: uint32) -> DngPointReal64 {
         let diff = DngPointReal64::new(dst.v - self.center.v, dst.h - self.center.h);
 
-        let diff_norm = DngPointReal64::new(
-            diff.v * self.inv_norm_radius,
-            diff.h * self.inv_norm_radius,
-        );
+        let diff_norm =
+            DngPointReal64::new(diff.v * self.inv_norm_radius, diff.h * self.inv_norm_radius);
 
         let diff_norm_scaled = DngPointReal64::new(diff_norm.v * self.pixel_scale_v, diff_norm.h);
 
@@ -1255,7 +1242,9 @@ impl DngAreaTask for DngFilterWarp {
 
                     // Perform 2D resample.
 
-                    let w = self.weights.weights32_at(s_fct.v as uint32, s_fct.h as uint32)?;
+                    let w = self
+                        .weights
+                        .weights32_at(s_fct.v as uint32, s_fct.h as uint32)?;
 
                     let s_base =
                         src_buffer.pixel_element_index_public(s_int.v, s_int.h, plane as uint32)?;
@@ -1264,8 +1253,7 @@ impl DngAreaTask for DngFilterWarp {
 
                     for i in 0..w_count {
                         for j in 0..w_count {
-                            total += w[i * w_count + j]
-                                * src_f32[s_base + i * src_row_step + j];
+                            total += w[i * w_count + j] * src_f32[s_base + i * src_row_step + j];
                         }
                     }
 
@@ -1446,7 +1434,7 @@ impl DngOpcodeWarpRectilinear {
     pub fn param_bytes(planes: uint32) -> uint32 {
         (1 * 4) +          // Number of planes.
         (6 * 8 * planes) + // Warp coefficients.
-        (2 * 8)            // Optical center.
+        (2 * 8) // Optical center.
     }
 
     /// `dng_opcode_WarpRectilinear (params, flags)`.
@@ -1476,8 +1464,7 @@ impl DngOpcodeWarpRectilinear {
 
         // Verify number of planes.
 
-        if inner.warp_params.planes_count == 0 || inner.warp_params.planes_count > kMaxColorPlanes
-        {
+        if inner.warp_params.planes_count == 0 || inner.warp_params.planes_count > kMaxColorPlanes {
             return Err(bad_format());
         }
 
@@ -1614,7 +1601,7 @@ impl DngOpcodeWarpRectilinear2 {
         (1 * 4) +                     // Number of planes
         (warp_terms * 8 * planes) +   // Warp coefficients
         (2 * 8) +                     // Optical center
-        (1 * 4)                       // Reciprocal
+        (1 * 4) // Reciprocal
     }
 
     /// `dng_opcode_WarpRectilinear2 (params, flags)`.
@@ -1644,8 +1631,7 @@ impl DngOpcodeWarpRectilinear2 {
 
         // Verify number of planes.
 
-        if inner.warp_params.planes_count == 0 || inner.warp_params.planes_count > kMaxColorPlanes
-        {
+        if inner.warp_params.planes_count == 0 || inner.warp_params.planes_count > kMaxColorPlanes {
             return Err(bad_format());
         }
 
@@ -1790,7 +1776,7 @@ impl DngOpcodeWarpFisheye {
     pub fn param_bytes(planes: uint32) -> uint32 {
         (1 * 4) +         // Number of planes.
         (4 * 8 * planes) + // Warp coefficients.
-        (2 * 8)            // Optical center.
+        (2 * 8) // Optical center.
     }
 
     /// `dng_opcode_WarpFisheye (params, flags)`.
@@ -1853,10 +1839,7 @@ impl DngOpcodeWarpFisheye {
             return Err(bad_format());
         }
 
-        Ok(DngOpcodeWarpFisheye {
-            base,
-            warp_params,
-        })
+        Ok(DngOpcodeWarpFisheye { base, warp_params })
     }
 
     /// `PutData (stream)`.
@@ -2269,7 +2252,8 @@ impl DngOpcodeFixVignetteRadial {
 
             // Find maximum scale factor.
 
-            let max_scale = max_real32(table32.interpolate(0.0)?, table32.interpolate(1.0)?) as real64;
+            let max_scale =
+                max_real32(table32.interpolate(0.0)?, table32.interpolate(1.0)?) as real64;
 
             // Find table input bits.
 
@@ -2400,8 +2384,11 @@ impl DngOpcodeFixVignetteRadial {
                 // Rescale the buffer before applying the mask.
 
                 for plane in 0..planes {
-                    let base = buffer
-                        .pixel_element_index_public(dst_area.t, dst_area.l, plane as uint32)?;
+                    let base = buffer.pixel_element_index_public(
+                        dst_area.t,
+                        dst_area.l,
+                        plane as uint32,
+                    )?;
 
                     let dst = buffer.as_f32_slice_mut().unwrap();
 
@@ -2661,7 +2648,9 @@ mod tests {
 
         let radial_params = DngVector::from_values(&[1.0, -0.1, 0.01, 0.0]).unwrap();
 
-        params.rad_params.set_warp_rectilinear_1_3(0, &radial_params);
+        params
+            .rad_params
+            .set_warp_rectilinear_1_3(0, &radial_params);
 
         let tan = DngVector::from_values(&[0.001, 0.002]).unwrap();
 
@@ -2693,10 +2682,7 @@ mod tests {
 
         // Payload byte count matches C++ layout.
 
-        assert_eq!(
-            DngOpcodeWarpRectilinear::param_bytes(1),
-            4 + 6 * 8 + 2 * 8
-        );
+        assert_eq!(DngOpcodeWarpRectilinear::param_bytes(1), 4 + 6 * 8 + 2 * 8);
 
         Ok(())
     }

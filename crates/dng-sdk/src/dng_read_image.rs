@@ -29,8 +29,8 @@
 //! false and `DoReadTiles` falls through to the single-tile loop.
 
 use dng_core::dng_exceptions::{bad_format, eof_failure, program_error};
-use dng_core::dng_host::DngHost;
 use dng_core::dng_fingerprint::{DngFingerprint, DngMd5Printer};
+use dng_core::dng_host::DngHost;
 use dng_core::dng_ifd::{kMaxTileInfo, DngIfd};
 use dng_core::dng_image::{DngImage, ImageRef};
 use dng_core::dng_memory::DngMemoryBlock;
@@ -42,22 +42,21 @@ use dng_core::dng_simple_image::DngSimpleImage;
 use dng_core::dng_stream::DngStream;
 use dng_core::dng_tag_types::{tag_type_size, ttByte, ttFloat, ttLong, ttShort};
 use dng_core::dng_tag_values::{
-    ccDeflate, ccJXL, ccJPEG, ccLossyJPEG, ccLZW, ccOldDeflate, ccPackBits,
-    ccUncompressed, cpFloatingPoint, cpFloatingPointX2, cpFloatingPointX4,
-    cpHorizontalDifference, cpHorizontalDifferenceX2, cpHorizontalDifferenceX4,
-    cpNullPredictor, pcInterleaved, pcPlanar, pcRowInterleaved, sfFloatingPoint,
-    sfUnsignedInteger,
+    ccDeflate, ccJPEG, ccJXL, ccLZW, ccLossyJPEG, ccOldDeflate, ccPackBits, ccUncompressed,
+    cpFloatingPoint, cpFloatingPointX2, cpFloatingPointX4, cpHorizontalDifference,
+    cpHorizontalDifferenceX2, cpHorizontalDifferenceX4, cpNullPredictor, pcInterleaved, pcPlanar,
+    pcRowInterleaved, sfFloatingPoint, sfUnsignedInteger,
 };
 use dng_core::dng_types::{int32, real32, uint32, uint64, uint8};
 use dng_core::dng_utils::{
-    compute_buffer_size, PaddingType, dng_fp24_to_float, dng_half_to_float, max_uint32, min_int32,
-    min_uint32, pin_uint32, swap_bytes16, swap_bytes32,
+    compute_buffer_size, dng_fp24_to_float, dng_half_to_float, max_uint32, min_int32, min_uint32,
+    pin_uint32, swap_bytes16, swap_bytes32, PaddingType,
 };
 use dng_core::DngResult;
 
 use crate::dng_jpeg_image::{keep_lossy_compressed_image, DngLossyCompressedImage};
-use crate::dng_negative::DngNegative;
 use crate::dng_lossless_jpeg::{decode_lossless_jpeg, DngSpooler};
+use crate::dng_negative::DngNegative;
 
 /// `kImageBufferSize` (dng_read_image.h).
 pub const kImageBufferSize: uint32 = 128 * 1024;
@@ -77,7 +76,8 @@ fn decode_delta8(d_ptr: &mut [uint8], rows: uint32, cols: uint32, channels: uint
             for channel in 0..channels as usize {
                 let i = row_base + col * channels as usize + channel;
 
-                d_ptr[i] = d_ptr[i].wrapping_add(d_ptr[row_base + (col - 1) * channels as usize + channel]);
+                d_ptr[i] = d_ptr[i]
+                    .wrapping_add(d_ptr[row_base + (col - 1) * channels as usize + channel]);
             }
         }
     }
@@ -94,7 +94,8 @@ fn decode_delta16(d_ptr: &mut [u16], rows: uint32, cols: uint32, channels: uint3
             for channel in 0..channels as usize {
                 let i = row_base + col * channels as usize + channel;
 
-                d_ptr[i] = d_ptr[i].wrapping_add(d_ptr[row_base + (col - 1) * channels as usize + channel]);
+                d_ptr[i] = d_ptr[i]
+                    .wrapping_add(d_ptr[row_base + (col - 1) * channels as usize + channel]);
             }
         }
     }
@@ -111,7 +112,8 @@ fn decode_delta32(d_ptr: &mut [u32], rows: uint32, cols: uint32, channels: uint3
             for channel in 0..channels as usize {
                 let i = row_base + col * channels as usize + channel;
 
-                d_ptr[i] = d_ptr[i].wrapping_add(d_ptr[row_base + (col - 1) * channels as usize + channel]);
+                d_ptr[i] = d_ptr[i]
+                    .wrapping_add(d_ptr[row_base + (col - 1) * channels as usize + channel]);
             }
         }
     }
@@ -167,8 +169,8 @@ fn decode_delta_bytes(byte_ptr: &mut [uint8], cols: int32, channels: int32) {
     } else {
         for col in 1..cols as usize {
             for chan in 0..channels {
-                byte_ptr[col * channels + chan] =
-                    byte_ptr[col * channels + chan].wrapping_add(byte_ptr[(col - 1) * channels + chan]);
+                byte_ptr[col * channels + chan] = byte_ptr[col * channels + chan]
+                    .wrapping_add(byte_ptr[(col - 1) * channels + chan]);
             }
         }
     }
@@ -300,7 +302,13 @@ impl DngLzwExpander {
     }
 
     /// `Expand`.
-    fn expand(&mut self, src: &[uint8], d_ptr: &mut [uint8], s_count: int32, mut d_count: int32) -> bool {
+    fn expand(
+        &mut self,
+        src: &[uint8],
+        d_ptr: &mut [uint8],
+        s_count: int32,
+        mut d_count: int32,
+    ) -> bool {
         if s_count < 0 || d_count < 0 {
             return false;
         }
@@ -583,7 +591,8 @@ fn reorder_sub_tile_blocks(
             let mut dst_index = 0usize;
 
             for (dst_start, count) in &plan {
-                v[*dst_start..*dst_start + *count].copy_from_slice(&src[dst_index..dst_index + *count]);
+                v[*dst_start..*dst_start + *count]
+                    .copy_from_slice(&src[dst_index..dst_index + *count]);
 
                 dst_index += *count;
             }
@@ -594,7 +603,8 @@ fn reorder_sub_tile_blocks(
             let mut dst_index = 0usize;
 
             for (dst_start, count) in &plan {
-                v[*dst_start..*dst_start + *count].copy_from_slice(&src[dst_index..dst_index + *count]);
+                v[*dst_start..*dst_start + *count]
+                    .copy_from_slice(&src[dst_index..dst_index + *count]);
 
                 dst_index += *count;
             }
@@ -605,7 +615,8 @@ fn reorder_sub_tile_blocks(
             let mut dst_index = 0usize;
 
             for (dst_start, count) in &plan {
-                v[*dst_start..*dst_start + *count].copy_from_slice(&src[dst_index..dst_index + *count]);
+                v[*dst_start..*dst_start + *count]
+                    .copy_from_slice(&src[dst_index..dst_index + *count]);
 
                 dst_index += *count;
             }
@@ -616,7 +627,8 @@ fn reorder_sub_tile_blocks(
             let mut dst_index = 0usize;
 
             for (dst_start, count) in &plan {
-                v[*dst_start..*dst_start + *count].copy_from_slice(&src[dst_index..dst_index + *count]);
+                v[*dst_start..*dst_start + *count]
+                    .copy_from_slice(&src[dst_index..dst_index + *count]);
 
                 dst_index += *count;
             }
@@ -627,7 +639,8 @@ fn reorder_sub_tile_blocks(
             let mut dst_index = 0usize;
 
             for (dst_start, count) in &plan {
-                v[*dst_start..*dst_start + *count].copy_from_slice(&src[dst_index..dst_index + *count]);
+                v[*dst_start..*dst_start + *count]
+                    .copy_from_slice(&src[dst_index..dst_index + *count]);
 
                 dst_index += *count;
             }
@@ -745,7 +758,8 @@ impl<'i> DngImageSpooler<'i> {
 
             let dst_base = self.buffer_count as usize;
 
-            self.block[dst_base..dst_base + block as usize].copy_from_slice(&data[..block as usize]);
+            self.block[dst_base..dst_base + block as usize]
+                .copy_from_slice(&data[..block as usize]);
 
             data = &data[block as usize..];
 
@@ -785,17 +799,12 @@ impl<'i> DngImageSpooler<'i> {
 
                 self.tile_strip.t = self.tile_strip.b;
 
-                self.tile_strip.b = min_int32(
-                    self.tile_strip.t + strip_length,
-                    self.tile_area.b,
-                );
+                self.tile_strip.b = min_int32(self.tile_strip.t + strip_length, self.tile_area.b);
 
                 self.buffer_count = 0;
 
-                self.buffer_size = (self.tile_strip.w()
-                    * self.tile_strip.h()
-                    * self.planes
-                    * 2) as uint32;
+                self.buffer_size =
+                    (self.tile_strip.w() * self.tile_strip.h() * self.planes * 2) as uint32;
             }
         }
 
@@ -1160,8 +1169,7 @@ impl DngReadImage {
             return Ok(true);
         }
 
-        let bytes_per_row =
-            safe_uint32_mult3(tile_area.w() as uint32, planes, 2)?;
+        let bytes_per_row = safe_uint32_mult3(tile_area.w() as uint32, planes, 2)?;
 
         let mut rows_per_strip = pin_uint32(
             ifd.sub_tile_block_rows,
@@ -1548,11 +1556,8 @@ impl DngReadImage {
 
                 let bytes_per_sample = ifd.bits_per_sample[0] >> 3;
 
-                let sample_count = safe_uint32_mult3(
-                    planes,
-                    tile_area.w() as uint32,
-                    tile_area.h() as uint32,
-                )?;
+                let sample_count =
+                    safe_uint32_mult3(planes, tile_area.w() as uint32, tile_area.h() as uint32)?;
 
                 let uncompressed_size = safe_uint32_mult2(sample_count, bytes_per_sample)?;
 
@@ -1896,7 +1901,10 @@ impl DngReadImage {
             return false;
         }
 
-        let check_count = min_uint32(ifd.samples_per_pixel, dng_core::dng_sdk_limits::kMaxSamplesPerPixel);
+        let check_count = min_uint32(
+            ifd.samples_per_pixel,
+            dng_core::dng_sdk_limits::kMaxSamplesPerPixel,
+        );
 
         for j in 1..check_count as usize {
             if ifd.bits_per_sample[j] != ifd.bits_per_sample[0] {
@@ -1925,8 +1933,7 @@ impl DngReadImage {
             return false;
         }
 
-        let need_tile_byte_counts =
-            ifd.tile_byte_count(ifd.tile_area(0, 0)).unwrap_or(0) == 0;
+        let need_tile_byte_counts = ifd.tile_byte_count(ifd.tile_area(0, 0)).unwrap_or(0) == 0;
 
         if tile_count == 1 {
             if need_tile_byte_counts && ifd.tile_byte_count[0] < 1 {
@@ -1970,12 +1977,9 @@ impl DngReadImage {
         if ifd.row_interleave_factor > 1 || ifd.column_interleave_factor > 1 {
             // First, read into a full interleaved temporary image.
 
-            let temp_image: ImageRef = DngSimpleImage::new(
-                image.bounds(),
-                image.planes(),
-                image.pixel_type(),
-            )?
-            .into_image_ref()?;
+            let temp_image: ImageRef =
+                DngSimpleImage::new(image.bounds(), image.planes(), image.pixel_type())?
+                    .into_image_ref()?;
 
             let mut temp_ifd = ifd.clone();
 
@@ -1987,12 +1991,24 @@ impl DngReadImage {
 
                 let temp_dyn: &dyn DngImage = &*temp_ref.read().unwrap();
 
-                self.read(&temp_ifd, stream, temp_dyn, lossy_image.as_deref_mut(), lossy_digest)?;
+                self.read(
+                    &temp_ifd,
+                    stream,
+                    temp_dyn,
+                    lossy_image.as_deref_mut(),
+                    lossy_digest,
+                )?;
             }
 
             // Interleave both rows and columns.
 
-            interleave_2d(&temp_image, image, ifd.row_interleave_factor as int32, ifd.column_interleave_factor as int32, false)?;
+            interleave_2d(
+                &temp_image,
+                image,
+                ifd.row_interleave_factor as int32,
+                ifd.column_interleave_factor as int32,
+                false,
+            )?;
 
             return Ok(());
         }
@@ -2057,8 +2073,7 @@ impl DngReadImage {
         if ifd.tile_byte_count(ifd.tile_area(0, 0)).unwrap_or(0) != 0 {
             let bytes_per_pixel = tag_type_size(ifd.pixel_type());
 
-            let bytes_per_row =
-                safe_uint32_mult3(ifd.tile_width, inner_samples, bytes_per_pixel)?;
+            let bytes_per_row = safe_uint32_mult3(ifd.tile_width, inner_samples, bytes_per_pixel)?;
 
             sub_tile_length = pin_uint32(
                 ifd.sub_tile_block_rows,
@@ -2135,7 +2150,8 @@ impl DngReadImage {
 
         if let Some(lossy) = lossy_image.as_deref_mut() {
             if ifd.is_baseline_jpeg() || ifd.compression == ccJXL {
-                lossy.image_size = DngPoint::new(ifd.image_length as int32, ifd.image_width as int32);
+                lossy.image_size =
+                    DngPoint::new(ifd.image_length as int32, ifd.image_width as int32);
                 lossy.tile_size = DngPoint::new(ifd.tile_length as int32, ifd.tile_width as int32);
 
                 lossy.uses_strips = ifd.uses_strips;
@@ -2244,7 +2260,11 @@ impl DngReadImage {
         let old_buffer_size = stream.buffer_size();
 
         if contiguous_byte_count > old_buffer_size as uint64 * 4 {
-            stream.set_buffer_size((contiguous_byte_count.min(dng_core::dng_globals::get_dng_max_stream_buffer_size() as uint64)) as uint32);
+            stream.set_buffer_size(
+                (contiguous_byte_count
+                    .min(dng_core::dng_globals::get_dng_max_stream_buffer_size() as uint64))
+                    as uint32,
+            );
         }
 
         let requested_threads = self.threads.max(1);
@@ -2395,10 +2415,8 @@ impl DngReadImage {
 
                             sub_area.t = tile_area.t + (sub_index * sub_tile_length) as int32;
 
-                            sub_area.b = min_int32(
-                                sub_area.t + sub_tile_length as int32,
-                                tile_area.b,
-                            );
+                            sub_area.b =
+                                min_int32(sub_area.t + sub_tile_length as int32, tile_area.b);
 
                             let sub_byte_count: uint32 = match &tile_byte_count {
                                 Some(counts) => counts[tile_index as usize],
@@ -2553,12 +2571,10 @@ impl DngReadImage {
 
             let plane = (tile_index / (tiles_down * tiles_across) as usize) as uint32;
 
-            let row_index = ((tile_index as uint32
-                - plane * tiles_down * tiles_across)
+            let row_index = ((tile_index as uint32 - plane * tiles_down * tiles_across)
                 / tiles_across) as uint32;
 
-            let col_index = tile_index as uint32
-                - (plane * tiles_down + row_index) * tiles_across;
+            let col_index = tile_index as uint32 - (plane * tiles_down + row_index) * tiles_across;
 
             let tile_area = ifd.tile_area(row_index, col_index);
 
@@ -2583,11 +2599,7 @@ impl DngReadImage {
     /// byte buffer (e.g. main raw IFD + depth map + semantic masks), using up to
     /// `self.threads` worker threads on native targets and falling back to
     /// serial execution on `wasm32`.
-    pub fn read_multiple(
-        &self,
-        data: &[uint8],
-        targets: &[(&DngIfd, &ImageRef)],
-    ) -> DngResult<()> {
+    pub fn read_multiple(&self, data: &[uint8], targets: &[(&DngIfd, &ImageRef)]) -> DngResult<()> {
         let requested_threads = self.threads.max(1) as usize;
         if cfg!(target_arch = "wasm32") || requested_threads <= 1 || targets.len() <= 1 {
             for (ifd, image_ref) in targets {
@@ -2705,12 +2717,10 @@ pub fn interleave_2d(
     )?;
 
     if encode {
-        src_image.read().unwrap().get(
-            &mut tile_buffer,
-            dng_core::dng_image::EdgeNone,
-            0,
-            0,
-        )?;
+        src_image
+            .read()
+            .unwrap()
+            .get(&mut tile_buffer, dng_core::dng_image::EdgeNone, 0, 0)?;
     }
 
     for r_offset in 0..min_int32(row_factor, tile.h() as int32) {
@@ -2718,11 +2728,11 @@ pub fn interleave_2d(
             let r_field = (tile.t + r_offset).rem_euclid(row_factor);
             let c_field = (tile.l + c_offset).rem_euclid(col_factor);
 
-            let r_field_offset = r_field * (dst_height / row_factor)
-                + min_int32(r_field, dst_height % row_factor);
+            let r_field_offset =
+                r_field * (dst_height / row_factor) + min_int32(r_field, dst_height % row_factor);
 
-            let c_field_offset = c_field * (dst_width / col_factor)
-                + min_int32(c_field, dst_width % col_factor);
+            let c_field_offset =
+                c_field * (dst_width / col_factor) + min_int32(c_field, dst_width % col_factor);
 
             // The compact field area (de-interleaved coordinates).
 
@@ -2731,13 +2741,12 @@ pub fn interleave_2d(
             src_area.t = r_field_offset + (tile.t + r_offset) / row_factor;
             src_area.l = c_field_offset + (tile.l + c_offset) / col_factor;
 
-            src_area.b = src_area.t
-                + ((tile.h() as int32 - r_offset + row_factor - 1) / row_factor);
-            src_area.r = src_area.l
-                + ((tile.w() as int32 - c_offset + col_factor - 1) / col_factor);
+            src_area.b =
+                src_area.t + ((tile.h() as int32 - r_offset + row_factor - 1) / row_factor);
+            src_area.r =
+                src_area.l + ((tile.w() as int32 - c_offset + col_factor - 1) / col_factor);
 
-            let field_samples =
-                src_area.w() as usize * src_area.h() as usize * planes as usize;
+            let field_samples = src_area.w() as usize * src_area.h() as usize * planes as usize;
 
             let mut field_buffer = DngPixelBuffer::with_planar_config(
                 src_area,
@@ -2868,9 +2877,7 @@ fn read_jpeg_data_to_block(
         return Err(eof_failure());
     }
 
-    let mut tables_byte_count: uint32 = tables_block
-        .map(|t| t.len() as uint32)
-        .unwrap_or(0);
+    let mut tables_byte_count: uint32 = tables_block.map(|t| t.len() as uint32).unwrap_or(0);
 
     if tables_byte_count > 0 && tables_byte_count < 4 {
         return Err(eof_failure());
@@ -2923,7 +2930,8 @@ fn read_jpeg_data_to_block(
 
 /// Make a read-only stream over an in-memory byte slice.
 pub(crate) fn bytes_as_stream(data: &[uint8]) -> DngResult<DngStream<'static>> {
-    let memory = dng_core::DngMemoryStream::with_page_size(dng_core::dng_stream::kDefaultBufferSize);
+    let memory =
+        dng_core::DngMemoryStream::with_page_size(dng_core::dng_stream::kDefaultBufferSize);
 
     let mut stream = memory.stream();
 
@@ -2939,7 +2947,8 @@ pub(crate) fn bytes_as_stream(data: &[uint8]) -> DngResult<DngStream<'static>> {
 }
 
 fn memory_block_from(data: Vec<uint8>) -> DngMemoryBlock {
-    let mut block = DngMemoryBlock::new(data.len() as uint32).unwrap_or_else(|_| DngMemoryBlock::new(0).unwrap());
+    let mut block = DngMemoryBlock::new(data.len() as uint32)
+        .unwrap_or_else(|_| DngMemoryBlock::new(0).unwrap());
 
     block.buffer_mut().copy_from_slice(&data);
 
@@ -2965,7 +2974,11 @@ fn stream_get_at(stream: &mut DngStream, offset: uint64, count: uint32) -> DngRe
 /// Build typed pixel storage from decoded bytes at the sample granularity
 /// the decoder produced (ttFloat may hold 2- or 3-byte samples until the
 /// float expansion runs).
-fn typed_storage_for(pixel_type: uint32, pixel_size: uint32, bytes: &[uint8]) -> DngResult<PixelData> {
+fn typed_storage_for(
+    pixel_type: uint32,
+    pixel_size: uint32,
+    bytes: &[uint8],
+) -> DngResult<PixelData> {
     match pixel_type {
         x if x == ttByte => Ok(PixelData::U8(bytes.to_vec())),
         x if x == ttShort => {
@@ -3159,7 +3172,10 @@ fn decode_fp_delta_into(
     let row_increment = (cols * channels) as usize;
 
     if bytes_per_sample == 2 {
-        let (input1, input0) = (&input[..row_increment], &input[row_increment..2 * row_increment]);
+        let (input1, input0) = (
+            &input[..row_increment],
+            &input[row_increment..2 * row_increment],
+        );
 
         for col in 0..row_increment {
             dst_row[2 * col] = input0[col];
@@ -3281,8 +3297,12 @@ pub fn read_stage1_image(
 ) -> DngResult<()> {
     // Allocate image we are reading.
 
-    let stage1: ImageRef = DngSimpleImage::new(raw_ifd.bounds(), raw_ifd.samples_per_pixel, raw_ifd.pixel_type())?
-        .into_image_ref()?;
+    let stage1: ImageRef = DngSimpleImage::new(
+        raw_ifd.bounds(),
+        raw_ifd.samples_per_pixel,
+        raw_ifd.pixel_type(),
+    )?
+    .into_image_ref()?;
 
     // See if we should grab the lossy compressed data.
 
@@ -3362,7 +3382,8 @@ pub fn read_transparency_mask(
 ) -> DngResult<()> {
     // Allocate image we are reading.
 
-    let mask: ImageRef = DngSimpleImage::new(mask_ifd.bounds(), 1, mask_ifd.pixel_type())?.into_image_ref()?;
+    let mask: ImageRef =
+        DngSimpleImage::new(mask_ifd.bounds(), 1, mask_ifd.pixel_type())?.into_image_ref()?;
 
     // Do we need to keep the lossy compressed data?
 
@@ -3444,7 +3465,9 @@ pub fn read_depth_map(
 /// Helper: convert an `Option<Box<DngLossyCompressedImage>>` into the owned
 /// box form the negative stores (already owned; identity).
 #[allow(clippy::needless_pass_by_value)]
-fn lossy_ref_into_owned(lossy: Option<Box<DngLossyCompressedImage>>) -> Option<Box<DngLossyCompressedImage>> {
+fn lossy_ref_into_owned(
+    lossy: Option<Box<DngLossyCompressedImage>>,
+) -> Option<Box<DngLossyCompressedImage>> {
     lossy
 }
 
@@ -3571,14 +3594,10 @@ mod tests {
         ifd.tile_width = width;
         ifd.tile_length = height;
 
-        let image = DngSimpleImage::new(
-            ifd.bounds(),
-            1,
-            ttShort,
-        )
-        .unwrap()
-        .into_image_ref()
-        .unwrap();
+        let image = DngSimpleImage::new(ifd.bounds(), 1, ttShort)
+            .unwrap()
+            .into_image_ref()
+            .unwrap();
 
         // Raw data: little-endian u16 gradient.
 
@@ -3610,17 +3629,18 @@ mod tests {
 
         let mut sub_tile_block_buffer: Option<Vec<uint8>> = None;
 
-        let ok = reader.read_uncompressed(
-            &ifd,
-            &mut stream,
-            &*image.read().unwrap(),
-            ifd.bounds(),
-            0,
-            1,
-            &mut uncompressed_buffer,
-            &mut sub_tile_block_buffer,
-        )
-        .unwrap();
+        let ok = reader
+            .read_uncompressed(
+                &ifd,
+                &mut stream,
+                &*image.read().unwrap(),
+                ifd.bounds(),
+                0,
+                1,
+                &mut uncompressed_buffer,
+                &mut sub_tile_block_buffer,
+            )
+            .unwrap();
 
         assert!(ok);
 
@@ -3832,7 +3852,10 @@ mod roundtrip_tests {
                 let expected = src_buf.const_pixel_u16(row, col, 0).unwrap();
                 let got = dst_buf.const_pixel_u16(row, col, 0).unwrap();
 
-                assert_eq!(got, expected, "pixel ({row}, {col}) after deflate round-trip");
+                assert_eq!(
+                    got, expected,
+                    "pixel ({row}, {col}) after deflate round-trip"
+                );
             }
         }
     }
@@ -3879,7 +3902,6 @@ mod roundtrip_tests {
         // Decode.
 
         let ifd = ifd_for(width, height, ccJPEG);
-
 
         let decoded: ImageRef = DngSimpleImage::new(
             DngRect::from_size_point(DngPoint::new(height as int32, width as int32)),

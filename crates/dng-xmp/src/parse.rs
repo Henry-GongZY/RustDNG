@@ -22,8 +22,8 @@ use quick_xml::events::Event;
 use quick_xml::Reader;
 
 use crate::error::XmpError;
-use crate::ns;
 use crate::node::{ArrayForm, NodeValue, XmpField, XmpMeta, XmpNode};
+use crate::ns;
 
 // ---------------------------------------------------------------------------
 // Generic element tree (namespace-resolved)
@@ -203,8 +203,9 @@ fn parse_xml_tree(data: &[u8]) -> Result<Vec<Elem>, XmpError> {
                 }
             }
             Event::End(_) => {
-                let (elem, scope_idx) =
-                    stack.pop().ok_or_else(|| XmpError::BadFormat("unbalanced XML".into()))?;
+                let (elem, scope_idx) = stack
+                    .pop()
+                    .ok_or_else(|| XmpError::BadFormat("unbalanced XML".into()))?;
                 while scopes.len() > scope_idx {
                     scopes.pop();
                 }
@@ -387,7 +388,9 @@ fn interpret_property(el: &Elem) -> XmpNode {
                 value: value.clone(),
             });
         } else if a_ns == ns::NS_RDF
-            && (local_matches(a_local, RDF_ID) || local_matches(a_local, RDF_NODEID) || local_matches(a_local, RDF_DATATYPE))
+            && (local_matches(a_local, RDF_ID)
+                || local_matches(a_local, RDF_NODEID)
+                || local_matches(a_local, RDF_DATATYPE))
         {
             // rdf:ID / nodeID / datatype are annotations, not fields.
         } else if !a_ns.is_empty() {
@@ -453,7 +456,8 @@ fn interpret_property(el: &Elem) -> XmpNode {
     }
 
     // rdf:value form: <prop><rdf:value>text</rdf:value><ns:q>…</ns:q></prop>
-    if rdf_value.is_some() || (!extra_children.is_empty() && el.attr(ns::NS_RDF, RDF_PARSETYPE).is_some())
+    if rdf_value.is_some()
+        || (!extra_children.is_empty() && el.attr(ns::NS_RDF, RDF_PARSETYPE).is_some())
     {
         // Value + qualifier form.
         let mut node = XmpNode {

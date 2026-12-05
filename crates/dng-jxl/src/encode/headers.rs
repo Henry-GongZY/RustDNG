@@ -217,14 +217,14 @@ pub fn write_image_metadata(
     // num_extra = U32(0, 1, 2 + u(4), 1 + u(12)).
     if alpha {
         w.write_bits(1, 2); // selector 1 -> 1 extra channel
-        // ExtraChannelInfo: default_alpha_channel = true gives an Alpha
-        // channel with 8-bit default bit depth; for other depths write the
-        // explicit form.
+                            // ExtraChannelInfo: default_alpha_channel = true gives an Alpha
+                            // channel with 8-bit default bit depth; for other depths write the
+                            // explicit form.
         if bit_depth.bits_per_sample == 8 && bit_depth.exponent_bits == 0 {
             w.write_bits(1, 1); // default alpha channel
         } else {
             w.write_bits(0, 1); // not default
-            // ty_id = read_enum (Alpha = 0 -> selector 0).
+                                // ty_id = read_enum (Alpha = 0 -> selector 0).
             w.write_bits(0, 2);
             // BitDepth.
             write_bit_depth(
@@ -238,12 +238,12 @@ pub fn write_image_metadata(
             w.write_bits(0, 2);
             // name: Name bundle, length 0.
             w.write_bits(0, 2); // U32(0, u(4), 16+u(5), 48+u(10)) selector 0
-            // (Alpha has alpha_associated bool after name in the parse? No:
-            // the bool is read inside the ty match after name — check: the
-            // parse reads name then matches ty_id, reading alpha_associated
-            // for Alpha. Order in code: ty_id, bit_depth, dim_shift, name,
-            // then the match reads alpha_associated.)
-            // alpha_associated = false (non-premultiplied).
+                                // (Alpha has alpha_associated bool after name in the parse? No:
+                                // the bool is read inside the ty match after name — check: the
+                                // parse reads name then matches ty_id, reading alpha_associated
+                                // for Alpha. Order in code: ty_id, bit_depth, dim_shift, name,
+                                // then the match reads alpha_associated.)
+                                // alpha_associated = false (non-premultiplied).
             w.write_bits(0, 1);
         }
     } else {

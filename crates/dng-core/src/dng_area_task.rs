@@ -124,8 +124,16 @@ pub trait DngAreaTask: Send + Sync {
             repeating_tile3 = area;
         }
 
-        let repeat_v = min_uint32_3(repeating_tile1.h(), repeating_tile2.h(), repeating_tile3.h());
-        let repeat_h = min_uint32_3(repeating_tile1.w(), repeating_tile2.w(), repeating_tile3.w());
+        let repeat_v = min_uint32_3(
+            repeating_tile1.h(),
+            repeating_tile2.h(),
+            repeating_tile3.h(),
+        );
+        let repeat_h = min_uint32_3(
+            repeating_tile1.w(),
+            repeating_tile2.w(),
+            repeating_tile3.w(),
+        );
 
         let max_tile_size = self.max_tile_size();
 
@@ -232,7 +240,6 @@ pub trait DngAreaTask: Send + Sync {
 
         Ok(())
     }
-
 }
 
 /// Serial execution convenience mirroring `dng_area_task::Perform`
@@ -326,8 +333,13 @@ pub fn perform_area_task_threaded(
             let sniffer = sniffer.cloned();
 
             let handle = scope.spawn(move || {
-                let result =
-                    task_ref.process_on_thread(index, band_rect, tile_size, sniffer.as_ref(), progress);
+                let result = task_ref.process_on_thread(
+                    index,
+                    band_rect,
+                    tile_size,
+                    sniffer.as_ref(),
+                    progress,
+                );
 
                 if let Err(err) = result {
                     errors.lock().unwrap().push(err);
@@ -386,7 +398,11 @@ pub struct DngFilterTaskBase {
 }
 
 impl DngFilterTaskBase {
-    pub fn new(name: &str, src_image: crate::dng_image::ImageRef, dst_image: crate::dng_image::ImageRef) -> Self {
+    pub fn new(
+        name: &str,
+        src_image: crate::dng_image::ImageRef,
+        dst_image: crate::dng_image::ImageRef,
+    ) -> Self {
         let (src_planes, src_pixel_type) = {
             let src = src_image.read().unwrap();
             (src.planes(), src.pixel_type())
@@ -420,8 +436,13 @@ impl DngFilterTaskBase {
 
     /// `SrcTileSize (dstTileSize)`.
     pub fn src_tile_size(&self, dst_tile_size: DngPoint) -> DngPoint {
-        self.src_area(DngRect::from_corners(0, 0, dst_tile_size.v, dst_tile_size.h))
-            .size()
+        self.src_area(DngRect::from_corners(
+            0,
+            0,
+            dst_tile_size.v,
+            dst_tile_size.h,
+        ))
+        .size()
     }
 
     /// `Start` — allocate per-thread buffers is unnecessary in the serial
@@ -438,7 +459,11 @@ impl DngFilterTaskBase {
         &mut self,
         thread_index: uint32,
         area: DngRect,
-        process_area: &mut dyn FnMut(uint32, &mut DngPixelBuffer, &mut DngPixelBuffer) -> DngResult<()>,
+        process_area: &mut dyn FnMut(
+            uint32,
+            &mut DngPixelBuffer,
+            &mut DngPixelBuffer,
+        ) -> DngResult<()>,
     ) -> DngResult<()> {
         let src_area = self.src_area(area);
 
@@ -595,8 +620,14 @@ mod tests {
             let cols = tile.w();
             for row in 0..rows as i64 {
                 for col in 0..cols as i64 {
-                    let v = buffer.const_pixel_u16(tile.t + row as int32, tile.l + col as int32, 0)?;
-                    buffer.dirty_pixel_u16(tile.t + row as int32, tile.l + col as int32, 0, v * 2)?;
+                    let v =
+                        buffer.const_pixel_u16(tile.t + row as int32, tile.l + col as int32, 0)?;
+                    buffer.dirty_pixel_u16(
+                        tile.t + row as int32,
+                        tile.l + col as int32,
+                        0,
+                        v * 2,
+                    )?;
                 }
             }
 
@@ -653,7 +684,12 @@ mod tests {
     fn find_tile_size_respects_max() {
         struct BigTask;
         impl DngAreaTask for BigTask {
-            fn process(&self, _: uint32, _: DngRect, _: Option<&Arc<dyn crate::dng_abort_sniffer::AbortSniffer>>) -> DngResult<()> {
+            fn process(
+                &self,
+                _: uint32,
+                _: DngRect,
+                _: Option<&Arc<dyn crate::dng_abort_sniffer::AbortSniffer>>,
+            ) -> DngResult<()> {
                 Ok(())
             }
             fn max_tile_size(&self) -> DngPoint {
@@ -683,7 +719,7 @@ mod tests {
     /// the same image contents either way.
     #[test]
     fn threaded_perform_matches_serial() {
-        use crate::dng_image::{ImageRef};
+        use crate::dng_image::ImageRef;
         use crate::dng_pixel_buffer::{DngPixelBuffer, PixelData};
         use crate::dng_simple_image::DngSimpleImage;
         use crate::dng_tag_types::ttShort;
@@ -760,7 +796,11 @@ mod tests {
         let t = threaded.read().unwrap();
 
         let mut s_buf = DngPixelBuffer::with_planar_config(
-            bounds, 0, 1, ttShort, crate::dng_tag_values::pcInterleaved,
+            bounds,
+            0,
+            1,
+            ttShort,
+            crate::dng_tag_values::pcInterleaved,
             DngPixelBuffer::allocate_data(bounds, 1, ttShort).unwrap(),
         )
         .unwrap();
@@ -768,16 +808,17 @@ mod tests {
         s.do_get(&mut s_buf).unwrap();
 
         let mut t_buf = DngPixelBuffer::with_planar_config(
-            bounds, 0, 1, ttShort, crate::dng_tag_values::pcInterleaved,
+            bounds,
+            0,
+            1,
+            ttShort,
+            crate::dng_tag_values::pcInterleaved,
             DngPixelBuffer::allocate_data(bounds, 1, ttShort).unwrap(),
         )
         .unwrap();
 
         t.do_get(&mut t_buf).unwrap();
 
-        assert_eq!(
-            s_buf.as_u16_slice().unwrap(),
-            t_buf.as_u16_slice().unwrap()
-        );
+        assert_eq!(s_buf.as_u16_slice().unwrap(), t_buf.as_u16_slice().unwrap());
     }
 }

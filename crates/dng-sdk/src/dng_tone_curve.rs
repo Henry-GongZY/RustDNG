@@ -53,9 +53,7 @@ impl DngToneCurve {
         }
 
         for j in 0..self.coord.len() {
-            if !(0.0..=1.0).contains(&self.coord[j].h)
-                || !(0.0..=1.0).contains(&self.coord[j].v)
-            {
+            if !(0.0..=1.0).contains(&self.coord[j].h) || !(0.0..=1.0).contains(&self.coord[j].v) {
                 return false;
             }
 

@@ -111,7 +111,10 @@ fn date_time_parse_u32(s: &[u8], pos: &mut usize) -> uint32 {
         // C++; clamp like the C++ safe math would throw.  Use checked math
         // and saturate to u32::MAX on overflow (mirrors "throw" reaching a
         // top-level handler; such inputs are invalid dates anyway).
-        x = match x.checked_mul(10).and_then(|v| v.checked_add((s[*pos] - b'0') as uint32)) {
+        x = match x
+            .checked_mul(10)
+            .and_then(|v| v.checked_add((s[*pos] - b'0') as uint32))
+        {
             Some(v) => v,
             None => uint32::MAX,
         };
@@ -340,10 +343,7 @@ impl DngDateTimeInfo {
             let hours = (offset / 60) as uint32;
             let minutes = (offset % 60) as uint32;
 
-            let s = format!(
-                "{}{:02}:{:02}",
-                sign, hours, minutes
-            );
+            let s = format!("{}{:02}:{:02}", sign, hours, minutes);
             result.set(s.as_bytes());
         } else {
             result.set(b"   :  ");
@@ -504,11 +504,8 @@ impl DngDateTimeInfo {
                 result.append(s.as_bytes());
 
                 if self.subseconds.not_empty() {
-                    let subseconds_valid = self
-                        .subseconds
-                        .get()
-                        .iter()
-                        .all(|&c| c.is_ascii_digit());
+                    let subseconds_valid =
+                        self.subseconds.get().iter().all(|&c| c.is_ascii_digit());
 
                     if subseconds_valid {
                         result.append(b".");
@@ -660,7 +657,11 @@ impl DngDateTimeInfo {
                     self.date_time.hour,
                     self.date_time.minute,
                     self.date_time.second,
-                    if self.time_zone.offset_minutes() >= 0 { '+' } else { '-' },
+                    if self.time_zone.offset_minutes() >= 0 {
+                        '+'
+                    } else {
+                        '-'
+                    },
                     (abs_int32(self.time_zone.offset_minutes()) / 60) as uint32,
                     (abs_int32(self.time_zone.offset_minutes()) % 60) as uint32
                 );
@@ -711,10 +712,7 @@ fn scan_u_width(s: &[u8], pos: &mut usize, width: u32) -> Option<uint32> {
     let mut x: uint32 = 0;
     let mut digits = 0u32;
 
-    while *pos < s.len()
-        && s[*pos].is_ascii_digit()
-        && (width == 0 || digits < width)
-    {
+    while *pos < s.len() && s[*pos].is_ascii_digit() && (width == 0 || digits < width) {
         x = x
             .checked_mul(10)
             .and_then(|v| v.checked_add((s[*pos] - b'0') as uint32))
@@ -886,7 +884,10 @@ mod tests {
         assert_eq!(info.date_time().hour, 18);
         assert_eq!(info.subseconds().get(), b"123");
         assert_eq!(info.time_zone().offset_minutes(), 480);
-        assert_eq!(info.encode_iso_8601().get(), b"2003-08-13T18:34:51.123+08:00");
+        assert_eq!(
+            info.encode_iso_8601().get(),
+            b"2003-08-13T18:34:51.123+08:00"
+        );
 
         // Date-only.
         info.decode_iso_8601(b"2003-08-13");

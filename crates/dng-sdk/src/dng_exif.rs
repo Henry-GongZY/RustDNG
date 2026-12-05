@@ -18,40 +18,39 @@
 // PORT-NOTE(dng_exif.cpp ParseTag): the `#if qDNGValidate` dump blocks are
 // omitted; every functional branch is ported.
 
+use dng_core::dng_types::{real64, uint16, uint32, uint64, uint8};
 use dng_core::{
-    check_tag_count, check_tag_type, dng_char4, parse_date_time_tag,
-    parse_dual_string_tag, parse_encoded_string_tag, parse_string_tag, DngDateTime, DngDateTimeInfo,
-    DngDateTimeStorageInfo, DngFingerprint, DngResult, DngSRational, DngShared, DngStream,
-    DngURational, kMaxCFAPattern, tcAcceleration, tcApertureValue, tcArtist,
-    tcBatteryLevel, tcBrightnessValue, tcCameraElevationAngle, tcCameraOwnerNameExif,
-    tcCameraSerialNumber, tcCameraSerialNumberExif, tcCFAPatternExif, tcColorSpace,
-    tcComponentsConfiguration, tcCompressedBitsPerPixel, tcCopyright,
+    check_tag_count, check_tag_type, dng_char4, kMaxCFAPattern, parse_date_time_tag,
+    parse_dual_string_tag, parse_encoded_string_tag, parse_string_tag, tcAcceleration,
+    tcApertureValue, tcArtist, tcBatteryLevel, tcBrightnessValue, tcCFAPatternExif,
+    tcCameraElevationAngle, tcCameraOwnerNameExif, tcCameraSerialNumber, tcCameraSerialNumberExif,
+    tcColorSpace, tcComponentsConfiguration, tcCompressedBitsPerPixel, tcCopyright,
     tcCustomRendered, tcDateTime, tcDateTimeDigitized, tcDateTimeOriginal, tcDigitalZoomRatio,
-    tcExifIFD, tcExifVersion, tcExposureBiasValue, tcExposureIndex, tcExposureIndexExif, tcExposureMode,
-    tcExposureProgram, tcExposureTime, tcFileSource, tcFlash, tcFlashPixVersion, tcFNumber,
-    tcFocalLength, tcFocalLengthIn35mmFilm, tcFocalPlaneResolutionUnit,
+    tcExifIFD, tcExifVersion, tcExposureBiasValue, tcExposureIndex, tcExposureIndexExif,
+    tcExposureMode, tcExposureProgram, tcExposureTime, tcFNumber, tcFileSource, tcFlash,
+    tcFlashPixVersion, tcFocalLength, tcFocalLengthIn35mmFilm, tcFocalPlaneResolutionUnit,
     tcFocalPlaneResolutionUnitExif, tcFocalPlaneXResolution, tcFocalPlaneXResolutionExif,
-    tcFocalPlaneYResolution, tcFocalPlaneYResolutionExif, tcGPSAltitude,
-    tcGPSAltitudeRef, tcGPSAreaInformation, tcGPSDateStamp, tcGPSDestBearing,
-    tcGPSDestBearingRef, tcGPSDestDistance, tcGPSDestDistanceRef, tcGPSDestLatitude,
-    tcGPSDestLatitudeRef, tcGPSDestLongitude, tcGPSDestLongitudeRef, tcGPSDifferential, tcGPSDOP,
-    tcGPSHPositioningError, tcGPSImgDirection, tcGPSImgDirectionRef, tcGPSInfo, tcGPSLatitude,
-    tcGPSLatitudeRef, tcGPSLongitude, tcGPSLongitudeRef, tcGPSMapDatum, tcGPSMeasureMode, tcGPSProcessingMethod,
+    tcFocalPlaneYResolution, tcFocalPlaneYResolutionExif, tcGPSAltitude, tcGPSAltitudeRef,
+    tcGPSAreaInformation, tcGPSDOP, tcGPSDateStamp, tcGPSDestBearing, tcGPSDestBearingRef,
+    tcGPSDestDistance, tcGPSDestDistanceRef, tcGPSDestLatitude, tcGPSDestLatitudeRef,
+    tcGPSDestLongitude, tcGPSDestLongitudeRef, tcGPSDifferential, tcGPSHPositioningError,
+    tcGPSImgDirection, tcGPSImgDirectionRef, tcGPSInfo, tcGPSLatitude, tcGPSLatitudeRef,
+    tcGPSLongitude, tcGPSLongitudeRef, tcGPSMapDatum, tcGPSMeasureMode, tcGPSProcessingMethod,
     tcGPSSatellites, tcGPSSpeed, tcGPSSpeedRef, tcGPSStatus, tcGPSTimeStamp, tcGPSTrack,
-    tcGPSTrackRef, tcGPSVersionID, tcHumidity, tcImageDescription, tcImageNumber, tcImageUniqueID,
-    tcInteroperabilityIFD, tcISOSpeed, tcISOSpeedLatitudeyyy, tcISOSpeedLatitudezzz,
-    tcISOSpeedRatings, tcKodakCameraSerialNumber, tcLensInfo, tcLensMakeExif, tcLensModelExif,
+    tcGPSTrackRef, tcGPSVersionID, tcHumidity, tcISOSpeed, tcISOSpeedLatitudeyyy,
+    tcISOSpeedLatitudezzz, tcISOSpeedRatings, tcImageDescription, tcImageNumber, tcImageUniqueID,
+    tcInteroperabilityIFD, tcKodakCameraSerialNumber, tcLensInfo, tcLensMakeExif, tcLensModelExif,
     tcLensSerialNumberExif, tcLensSpecificationExif, tcLightSource, tcMake, tcMaxApertureValue,
     tcMeteringMode, tcModel, tcOffsetTime, tcOffsetTimeDigitized, tcOffsetTimeOriginal,
-    tcPixelXDimension, tcPixelYDimension, tcPressure,
-    tcRecommendedExposureIndex, tcSceneType, tcSelfTimerMode,
-    tcSensingMethod, tcSensingMethodExif, tcSensitivityType, tcShutterSpeedValue, tcSoftware, tcStandardOutputSensitivity, tcSubjectArea,
-    tcSubjectDistance, tcSubjectLocation, tcSubsecTime,
-    tcSubsecTimeDigitized, tcSubsecTimeOriginal, tcTemperature, tcTIFF_EP_StandardID,
+    tcPixelXDimension, tcPixelYDimension, tcPressure, tcRecommendedExposureIndex, tcSceneType,
+    tcSelfTimerMode, tcSensingMethod, tcSensingMethodExif, tcSensitivityType, tcShutterSpeedValue,
+    tcSoftware, tcStandardOutputSensitivity, tcSubjectArea, tcSubjectDistance, tcSubjectLocation,
+    tcSubsecTime, tcSubsecTimeDigitized, tcSubsecTimeOriginal, tcTIFF_EP_StandardID, tcTemperature,
     tcTimeZoneOffset, tcUserComment, tcWaterDepth, tcWhiteBalance, ttAscii, ttByte, ttLong,
-    ttRational, ttShort, ttSRational, ttUndefined,
+    ttRational, ttSRational, ttShort, ttUndefined, DngDateTime, DngDateTimeInfo,
+    DngDateTimeStorageInfo, DngFingerprint, DngResult, DngSRational, DngShared, DngStream,
+    DngURational,
 };
-use dng_core::dng_types::{real64, uint8, uint16, uint32, uint64};
 
 /// Port of `dng_exif`.
 #[derive(Debug, Clone, Default)]
@@ -610,12 +609,26 @@ impl DngExif {
         }
 
         // GPS tags.
-        if self.parse_gps(stream, parent_code, tag_code, tag_type, tag_count, tag_offset)? {
+        if self.parse_gps(
+            stream,
+            parent_code,
+            tag_code,
+            tag_type,
+            tag_count,
+            tag_offset,
+        )? {
             return Ok(true);
         }
 
         // Interoperability tags.
-        if self.parse_interoperability(stream, parent_code, tag_code, tag_type, tag_count, tag_offset)? {
+        if self.parse_interoperability(
+            stream,
+            parent_code,
+            tag_code,
+            tag_type,
+            tag_count,
+            tag_offset,
+        )? {
             return Ok(true);
         }
 
@@ -753,7 +766,12 @@ impl DngExif {
                 self.focal_length = stream.tag_value_urational(ttRational)?;
             }
             x if x == tcImageNumber => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttLong as uint16, ttShort as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttLong as uint16, ttShort as uint16],
+                );
                 check_tag_count(parent_code, tag_code, tag_count, 1, 0);
                 self.image_number = stream.tag_value_uint32(tag_type)?;
             }
@@ -834,7 +852,12 @@ impl DngExif {
                 self.self_timer_mode = stream.tag_value_uint32(tag_type)?;
             }
             x if x == tcExifVersion => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttUndefined as uint16, ttByte as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttUndefined as uint16, ttByte as uint16],
+                );
                 check_tag_count(parent_code, tag_code, tag_count, 4, 0);
                 let b0 = stream.get_uint8()? as uint32;
                 let b1 = stream.get_uint8()? as uint32;
@@ -847,7 +870,12 @@ impl DngExif {
 
                 let mut dt = DngDateTime::new();
                 if !parse_date_time_tag(
-                    stream, parent_code, tag_code, tag_type, tag_count, &mut dt,
+                    stream,
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    tag_count,
+                    &mut dt,
                 )? {
                     return Ok(false);
                 }
@@ -868,7 +896,12 @@ impl DngExif {
 
                 let mut dt = DngDateTime::new();
                 if !parse_date_time_tag(
-                    stream, parent_code, tag_code, tag_type, tag_count, &mut dt,
+                    stream,
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    tag_count,
+                    &mut dt,
                 )? {
                     return Ok(false);
                 }
@@ -881,7 +914,9 @@ impl DngExif {
                 check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16]);
                 let mut s = match tag_code {
                     x if x == tcOffsetTime => std::mem::take(&mut self.offset_time),
-                    x if x == tcOffsetTimeOriginal => std::mem::take(&mut self.offset_time_original),
+                    x if x == tcOffsetTimeOriginal => {
+                        std::mem::take(&mut self.offset_time_original)
+                    }
                     _ => std::mem::take(&mut self.offset_time_digitized),
                 };
                 parse_string_tag(stream, parent_code, tag_code, tag_count, &mut s, false)?;
@@ -895,7 +930,9 @@ impl DngExif {
                 check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16]);
                 let mut s = match tag_code {
                     x if x == tcSubsecTime => std::mem::take(&mut self.subsec_time),
-                    x if x == tcSubsecTimeOriginal => std::mem::take(&mut self.subsec_time_original),
+                    x if x == tcSubsecTimeOriginal => {
+                        std::mem::take(&mut self.subsec_time_original)
+                    }
                     _ => std::mem::take(&mut self.subsec_time_digitized),
                 };
                 parse_string_tag(stream, parent_code, tag_code, tag_count, &mut s, true)?;
@@ -922,8 +959,7 @@ impl DngExif {
                 let b1 = stream.get_uint8()? as uint32;
                 let b2 = stream.get_uint8()? as uint32;
                 let b3 = stream.get_uint8()? as uint32;
-                self.components_configuration =
-                    (b0 << 24) | (b1 << 16) | (b2 << 8) | b3;
+                self.components_configuration = (b0 << 24) | (b1 << 16) | (b2 << 8) | b3;
             }
             x if x == tcCompressedBitsPerPixel => {
                 check_tag_type(parent_code, tag_code, tag_type, &[ttRational as uint16]);
@@ -931,7 +967,12 @@ impl DngExif {
                 self.compressed_bits_per_pixel = stream.tag_value_urational(ttRational)?;
             }
             x if x == tcFlashPixVersion => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttUndefined as uint16, ttByte as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttUndefined as uint16, ttByte as uint16],
+                );
                 check_tag_count(parent_code, tag_code, tag_count, 4, 0);
                 let b0 = stream.get_uint8()? as uint32;
                 let b1 = stream.get_uint8()? as uint32;
@@ -945,12 +986,22 @@ impl DngExif {
                 self.color_space = stream.tag_value_uint32(tag_type)?;
             }
             x if x == tcPixelXDimension => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16],
+                );
                 check_tag_count(parent_code, tag_code, tag_count, 1, 0);
                 self.pixel_x_dimension = stream.tag_value_uint32(tag_type)?;
             }
             x if x == tcPixelYDimension => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16],
+                );
                 check_tag_count(parent_code, tag_code, tag_count, 1, 0);
                 self.pixel_y_dimension = stream.tag_value_uint32(tag_type)?;
             }
@@ -999,13 +1050,7 @@ impl DngExif {
                     return Ok(false);
                 }
 
-                if !check_tag_count(
-                    parent_code,
-                    tag_code,
-                    tag_count,
-                    2 + 2 + rows * cols,
-                    0,
-                ) {
+                if !check_tag_count(parent_code, tag_code, tag_count, 2 + 2 + rows * cols, 0) {
                     return Ok(false);
                 }
 
@@ -1085,7 +1130,14 @@ impl DngExif {
             }
             x if x == tcCameraOwnerNameExif => {
                 check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16]);
-                parse_string_tag(stream, parent_code, tag_code, tag_count, &mut self.owner_name, true)?;
+                parse_string_tag(
+                    stream,
+                    parent_code,
+                    tag_code,
+                    tag_count,
+                    &mut self.owner_name,
+                    true,
+                )?;
             }
             x if x == tcCameraSerialNumberExif => {
                 check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16]);
@@ -1109,11 +1161,25 @@ impl DngExif {
             }
             x if x == tcLensMakeExif => {
                 check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16]);
-                parse_string_tag(stream, parent_code, tag_code, tag_count, &mut self.lens_make, true)?;
+                parse_string_tag(
+                    stream,
+                    parent_code,
+                    tag_code,
+                    tag_count,
+                    &mut self.lens_make,
+                    true,
+                )?;
             }
             x if x == tcLensModelExif => {
                 check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16]);
-                parse_string_tag(stream, parent_code, tag_code, tag_count, &mut self.lens_name, true)?;
+                parse_string_tag(
+                    stream,
+                    parent_code,
+                    tag_code,
+                    tag_count,
+                    &mut self.lens_name,
+                    true,
+                )?;
                 self.lens_name_was_read_from_exif = true;
             }
             x if x == tcLensSerialNumberExif => {
@@ -1213,7 +1279,14 @@ impl DngExif {
             x if x == tcGPSStatus => {
                 check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16]);
                 check_tag_count(parent_code, tag_code, tag_count, 2, 0);
-                parse_string_tag(stream, parent_code, tag_code, tag_count, &mut self.gps_status, false)?;
+                parse_string_tag(
+                    stream,
+                    parent_code,
+                    tag_code,
+                    tag_count,
+                    &mut self.gps_status,
+                    false,
+                )?;
             }
             x if x == tcGPSMeasureMode => {
                 check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16]);
@@ -1235,7 +1308,14 @@ impl DngExif {
             x if x == tcGPSSpeedRef => {
                 check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16]);
                 check_tag_count(parent_code, tag_code, tag_count, 2, 0);
-                parse_string_tag(stream, parent_code, tag_code, tag_count, &mut self.gps_speed_ref, false)?;
+                parse_string_tag(
+                    stream,
+                    parent_code,
+                    tag_code,
+                    tag_count,
+                    &mut self.gps_speed_ref,
+                    false,
+                )?;
             }
             x if x == tcGPSSpeed => {
                 check_tag_type(parent_code, tag_code, tag_type, &[ttRational as uint16]);
@@ -1245,7 +1325,14 @@ impl DngExif {
             x if x == tcGPSTrackRef => {
                 check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16]);
                 check_tag_count(parent_code, tag_code, tag_count, 2, 0);
-                parse_string_tag(stream, parent_code, tag_code, tag_count, &mut self.gps_track_ref, false)?;
+                parse_string_tag(
+                    stream,
+                    parent_code,
+                    tag_code,
+                    tag_count,
+                    &mut self.gps_track_ref,
+                    false,
+                )?;
             }
             x if x == tcGPSTrack => {
                 check_tag_type(parent_code, tag_code, tag_type, &[ttRational as uint16]);
@@ -1271,7 +1358,14 @@ impl DngExif {
             }
             x if x == tcGPSMapDatum => {
                 check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16]);
-                parse_string_tag(stream, parent_code, tag_code, tag_count, &mut self.gps_map_datum, false)?;
+                parse_string_tag(
+                    stream,
+                    parent_code,
+                    tag_code,
+                    tag_count,
+                    &mut self.gps_map_datum,
+                    false,
+                )?;
             }
             x if x == tcGPSDestLatitudeRef || x == tcGPSDestLongitudeRef => {
                 check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16]);
@@ -1352,7 +1446,14 @@ impl DngExif {
             }
             x if x == tcGPSDateStamp => {
                 check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16]);
-                parse_string_tag(stream, parent_code, tag_code, tag_count, &mut self.gps_date_stamp, false)?;
+                parse_string_tag(
+                    stream,
+                    parent_code,
+                    tag_code,
+                    tag_count,
+                    &mut self.gps_date_stamp,
+                    false,
+                )?;
             }
             x if x == tcGPSDifferential => {
                 check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16]);
@@ -1413,12 +1514,22 @@ impl DngExif {
                 )?;
             }
             x if x == dng_core::dng_tags::tcRelatedImageWidth => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16],
+                );
                 check_tag_count(parent_code, tag_code, tag_count, 1, 0);
                 self.related_image_width = stream.tag_value_uint32(tag_type)?;
             }
             x if x == dng_core::dng_tags::tcRelatedImageLength => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttShort as uint16, ttLong as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttShort as uint16, ttLong as uint16],
+                );
                 check_tag_count(parent_code, tag_code, tag_count, 1, 0);
                 self.related_image_length = stream.tag_value_uint32(tag_type)?;
             }
@@ -1441,7 +1552,12 @@ impl DngExif {
     ) -> DngResult<bool> {
         match tag_code {
             x if x == tcImageDescription => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16, ttByte as uint16]);
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttAscii as uint16, ttByte as uint16],
+                );
                 parse_string_tag(
                     stream,
                     parent_code,
@@ -1452,20 +1568,68 @@ impl DngExif {
                 )?;
             }
             x if x == tcMake => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16, ttByte as uint16]);
-                parse_string_tag(stream, parent_code, tag_code, tag_count, &mut self.make, true)?;
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttAscii as uint16, ttByte as uint16],
+                );
+                parse_string_tag(
+                    stream,
+                    parent_code,
+                    tag_code,
+                    tag_count,
+                    &mut self.make,
+                    true,
+                )?;
             }
             x if x == tcModel => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16, ttByte as uint16]);
-                parse_string_tag(stream, parent_code, tag_code, tag_count, &mut self.model, true)?;
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttAscii as uint16, ttByte as uint16],
+                );
+                parse_string_tag(
+                    stream,
+                    parent_code,
+                    tag_code,
+                    tag_count,
+                    &mut self.model,
+                    true,
+                )?;
             }
             x if x == tcSoftware => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16, ttByte as uint16]);
-                parse_string_tag(stream, parent_code, tag_code, tag_count, &mut self.software, true)?;
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttAscii as uint16, ttByte as uint16],
+                );
+                parse_string_tag(
+                    stream,
+                    parent_code,
+                    tag_code,
+                    tag_count,
+                    &mut self.software,
+                    true,
+                )?;
             }
             x if x == tcArtist => {
-                check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16, ttByte as uint16]);
-                parse_string_tag(stream, parent_code, tag_code, tag_count, &mut self.artist, true)?;
+                check_tag_type(
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    &[ttAscii as uint16, ttByte as uint16],
+                );
+                parse_string_tag(
+                    stream,
+                    parent_code,
+                    tag_code,
+                    tag_count,
+                    &mut self.artist,
+                    true,
+                )?;
             }
             x if x == tcCopyright => {
                 check_tag_type(parent_code, tag_code, tag_type, &[ttAscii as uint16]);
@@ -1568,7 +1732,12 @@ impl DngExif {
 
                 let mut dt = DngDateTime::new();
                 if !parse_date_time_tag(
-                    stream, parent_code, tag_code, tag_type, tag_count, &mut dt,
+                    stream,
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    tag_count,
+                    &mut dt,
                 )? {
                     return Ok(false);
                 }
@@ -1660,10 +1829,8 @@ mod tests {
     fn lens_distort_info() {
         let mut e = DngExif::new();
         assert!(!e.has_lens_distort_info());
-        let params = dng_core::dng_matrix::DngVector::from_values(&[
-            0.001, -0.002, 0.003, -0.004,
-        ])
-        .unwrap();
+        let params =
+            dng_core::dng_matrix::DngVector::from_values(&[0.001, -0.002, 0.003, -0.004]).unwrap();
         e.set_lens_distort_info(&params);
         assert!(e.has_lens_distort_info());
         // Set_real64 quantizes through the 32768^2 denominator.
@@ -1706,7 +1873,16 @@ mod tests {
         stream.put(b"N\0").unwrap();
         stream.set_read_position(0).unwrap();
         assert!(e
-            .parse_tag(&mut stream, &mut shared, 0, false, tcGPSLatitudeRef, ttAscii, 2, 0)
+            .parse_tag(
+                &mut stream,
+                &mut shared,
+                0,
+                false,
+                tcGPSLatitudeRef,
+                ttAscii,
+                2,
+                0
+            )
             .unwrap());
         assert_eq!(e.gps_latitude_ref.get(), b"N");
 
@@ -1718,7 +1894,16 @@ mod tests {
         }
         stream.set_read_position(0).unwrap();
         assert!(e
-            .parse_tag(&mut stream, &mut shared, 0, false, tcGPSLatitude, ttRational, 3, 0)
+            .parse_tag(
+                &mut stream,
+                &mut shared,
+                0,
+                false,
+                tcGPSLatitude,
+                ttRational,
+                3,
+                0
+            )
             .unwrap());
         assert_eq!(e.gps_latitude[0], DngURational::new(37, 1));
     }

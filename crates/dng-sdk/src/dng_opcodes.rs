@@ -23,15 +23,15 @@
 //   * `dng_host::Make_dng_opcode` becomes the free function `make_dng_opcode`
 //     (DngHost lives in dng-core and must not depend on sdk opcodes).
 
-use dng_core::{
-    bad_format, memory_full, DngHost, DngPoint, DngRect, DngResult, DngStream, DngURational,
-    ImageRef, uint32, uint8,
-};
-use dng_core::DngPixelBuffer;
+use crate::dng_negative::DngNegative;
 use dng_core::dng_image::EdgeOption;
 use dng_core::dng_simple_image::DngSimpleImage;
 use dng_core::dng_tile_iterator::DngTileIterator;
-use crate::dng_negative::DngNegative;
+use dng_core::DngPixelBuffer;
+use dng_core::{
+    bad_format, memory_full, uint32, uint8, DngHost, DngPoint, DngRect, DngResult, DngStream,
+    DngURational, ImageRef,
+};
 
 /// \brief List of supported opcodes (by ID) — C++ `enum dng_opcode_id`.
 pub const dngOpcode_Private: uint32 = 0;
@@ -182,9 +182,7 @@ pub trait DngOpcode: Send {
     ) -> DngResult<bool> {
         if self.skip_if_preview() && host.for_preview() {
             negative.set_is_preview(true);
-        } else if self.min_version() > dng_core::dngVersion_Current
-            && self.was_read_from_stream()
-        {
+        } else if self.min_version() > dng_core::dngVersion_Current && self.was_read_from_stream() {
             if !self.optional() {
                 // Somebody screwed up computing the DNGBackwardVersion...
                 return Err(bad_format());
@@ -303,11 +301,8 @@ pub trait DngFilterOpcode: DngOpcode {
 
     /// `SrcTileSize (dstTileSize, imageBounds)`.
     fn src_tile_size(&self, dst_tile_size: DngPoint, image_bounds: DngRect) -> DngPoint {
-        self.src_area(
-            DngRect::from_size_point(dst_tile_size),
-            image_bounds,
-        )
-        .size()
+        self.src_area(DngRect::from_size_point(dst_tile_size), image_bounds)
+            .size()
     }
 
     /// `Prepare (...)` — startup method called before processing.
@@ -370,8 +365,7 @@ pub fn apply_filter_opcode<O: DngFilterOpcode + ?Sized>(
     // image.
 
     let dst_image: ImageRef = if modified_bounds == image_bounds {
-        DngSimpleImage::new(image_bounds, image_planes, image_pixel_type)?
-            .into_image_ref()?
+        DngSimpleImage::new(image_bounds, image_planes, image_pixel_type)?.into_image_ref()?
     } else {
         image.read().unwrap().clone_image()?
     };
@@ -581,57 +575,55 @@ pub fn apply_inplace_opcode<O: DngInplaceOpcode + ?Sized>(
 /// stream data. Unknown opcode IDs become `DngOpcodeUnknown`.
 pub fn make_dng_opcode(opcode_id: uint32, stream: &mut DngStream) -> DngResult<Box<dyn DngOpcode>> {
     let result: Box<dyn DngOpcode> = match opcode_id {
-        dngOpcode_WarpRectilinear => Box::new(
-            crate::dng_lens_correction::DngOpcodeWarpRectilinear::from_stream(stream)?,
-        ),
+        dngOpcode_WarpRectilinear => {
+            Box::new(crate::dng_lens_correction::DngOpcodeWarpRectilinear::from_stream(stream)?)
+        }
 
-        dngOpcode_WarpRectilinear2 => Box::new(
-            crate::dng_lens_correction::DngOpcodeWarpRectilinear2::from_stream(stream)?,
-        ),
+        dngOpcode_WarpRectilinear2 => {
+            Box::new(crate::dng_lens_correction::DngOpcodeWarpRectilinear2::from_stream(stream)?)
+        }
 
         dngOpcode_WarpFisheye => {
             Box::new(crate::dng_lens_correction::DngOpcodeWarpFisheye::from_stream(stream)?)
         }
 
-        dngOpcode_FixVignetteRadial => Box::new(
-            crate::dng_lens_correction::DngOpcodeFixVignetteRadial::from_stream(stream)?,
-        ),
+        dngOpcode_FixVignetteRadial => {
+            Box::new(crate::dng_lens_correction::DngOpcodeFixVignetteRadial::from_stream(stream)?)
+        }
 
-        dngOpcode_FixBadPixelsConstant => Box::new(
-            crate::dng_bad_pixels::DngOpcodeFixBadPixelsConstant::from_stream(stream)?,
-        ),
+        dngOpcode_FixBadPixelsConstant => {
+            Box::new(crate::dng_bad_pixels::DngOpcodeFixBadPixelsConstant::from_stream(stream)?)
+        }
 
         dngOpcode_FixBadPixelsList => {
             Box::new(crate::dng_bad_pixels::DngOpcodeFixBadPixelsList::from_stream(stream)?)
         }
 
-        dngOpcode_TrimBounds => {
-            Box::new(crate::dng_misc_opcodes::DngOpcodeTrimBounds::from_stream(stream)?)
-        }
+        dngOpcode_TrimBounds => Box::new(
+            crate::dng_misc_opcodes::DngOpcodeTrimBounds::from_stream(stream)?,
+        ),
 
-        dngOpcode_MapTable => {
-            Box::new(crate::dng_misc_opcodes::DngOpcodeMapTable::from_stream(stream)?)
-        }
+        dngOpcode_MapTable => Box::new(crate::dng_misc_opcodes::DngOpcodeMapTable::from_stream(
+            stream,
+        )?),
 
         dngOpcode_MapPolynomial => {
             Box::new(crate::dng_misc_opcodes::DngOpcodeMapPolynomial::from_stream(stream)?)
         }
 
-        dngOpcode_GainMap => {
-            Box::new(crate::dng_gain_map::DngOpcodeGainMap::from_stream(stream)?)
-        }
+        dngOpcode_GainMap => Box::new(crate::dng_gain_map::DngOpcodeGainMap::from_stream(stream)?),
 
-        dngOpcode_DeltaPerRow => {
-            Box::new(crate::dng_misc_opcodes::DngOpcodeDeltaPerRow::from_stream(stream)?)
-        }
+        dngOpcode_DeltaPerRow => Box::new(
+            crate::dng_misc_opcodes::DngOpcodeDeltaPerRow::from_stream(stream)?,
+        ),
 
         dngOpcode_DeltaPerColumn => {
             Box::new(crate::dng_misc_opcodes::DngOpcodeDeltaPerColumn::from_stream(stream)?)
         }
 
-        dngOpcode_ScalePerRow => {
-            Box::new(crate::dng_misc_opcodes::DngOpcodeScalePerRow::from_stream(stream)?)
-        }
+        dngOpcode_ScalePerRow => Box::new(
+            crate::dng_misc_opcodes::DngOpcodeScalePerRow::from_stream(stream)?,
+        ),
 
         dngOpcode_ScalePerColumn => {
             Box::new(crate::dng_misc_opcodes::DngOpcodeScalePerColumn::from_stream(stream)?)
@@ -650,7 +642,7 @@ mod tests {
     use super::*;
     use dng_core::dng_simple_image::DngSimpleImage;
     use dng_core::ttFloat;
-    use dng_core::{DngMemoryStream, dngVersion_Current};
+    use dng_core::{dngVersion_Current, DngMemoryStream};
 
     fn stub_stream(bytes: &[u8]) -> DngStream<'static> {
         let mut stream = DngMemoryStream::with_page_size(64).stream();
@@ -713,10 +705,7 @@ mod tests {
         let out_len = out.length();
 
         let spooled = out.get(out_len as uint32).unwrap();
-        assert_eq!(
-            spooled,
-            vec![0, 0, 0, 4, 0xDE, 0xAD, 0xBE, 0xEF]
-        );
+        assert_eq!(spooled, vec![0, 0, 0, 4, 0xDE, 0xAD, 0xBE, 0xEF]);
     }
 
     #[test]
@@ -728,14 +717,10 @@ mod tests {
         let mut opcode = DngOpcodeUnknown::from_stream(7777, &mut stream).unwrap();
 
         let mut host = DngHost::new();
-        let image: ImageRef = DngSimpleImage::new(
-            DngRect::from_corners(0, 0, 4, 4),
-            1,
-            ttFloat,
-        )
-        .unwrap()
-        .into_image_ref()
-        .unwrap();
+        let image: ImageRef = DngSimpleImage::new(DngRect::from_corners(0, 0, 4, 4), 1, ttFloat)
+            .unwrap()
+            .into_image_ref()
+            .unwrap();
 
         // Optional unknown opcodes are skipped.
         let mut negative = crate::dng_negative::DngNegative::new(&mut host).unwrap();
@@ -766,6 +751,8 @@ mod tests {
         // For a preview with SkipIfPreview flag it would be skipped, but
         // this opcode lacks the flag; minVersion == dngVersion_Current so it
         // is still applied.
-        const { assert!(dngVersion_Current >= 0x01070000); }
+        const {
+            assert!(dngVersion_Current >= 0x01070000);
+        }
     }
 }

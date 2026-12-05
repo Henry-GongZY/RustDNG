@@ -74,7 +74,12 @@ impl DngHueSatMap {
     }
 
     /// `SetDivisions (hueDivisions, satDivisions, valDivisions)`.
-    pub fn set_divisions(&mut self, hue_divisions: u32, sat_divisions: u32, val_divisions: u32) -> DngResult<()> {
+    pub fn set_divisions(
+        &mut self,
+        hue_divisions: u32,
+        sat_divisions: u32,
+        val_divisions: u32,
+    ) -> DngResult<()> {
         debug_assert!(hue_divisions >= 1, "Must have at least 1 hue division.");
         debug_assert!(sat_divisions >= 2, "Must have at least 2 sat divisions.");
 
@@ -216,7 +221,11 @@ impl DngHueSatMap {
     }
 
     /// `Interpolate (map1, map2, weight1)` — the 3-float lerp variant.
-    pub fn interpolate(map1: &DngHueSatMap, map2: &DngHueSatMap, weight1: f64) -> DngResult<DngHueSatMap> {
+    pub fn interpolate(
+        map1: &DngHueSatMap,
+        map2: &DngHueSatMap,
+        weight1: f64,
+    ) -> DngResult<DngHueSatMap> {
         if weight1 >= 1.0 {
             if !map1.is_valid() {
                 return Err(program_error()); // "map1 is not valid"
@@ -398,8 +407,16 @@ mod tests {
         assert_eq!(map.get_delta(3, 2, 1).unwrap(), modify);
 
         // Zero-saturation val_scale is forced to 1.0.
-        map.set_delta(3, 0, 1, HSBModify { val_scale: 2.0, ..Default::default() })
-            .unwrap();
+        map.set_delta(
+            3,
+            0,
+            1,
+            HSBModify {
+                val_scale: 2.0,
+                ..Default::default()
+            },
+        )
+        .unwrap();
         assert_eq!(map.get_delta(3, 0, 1).unwrap().val_scale, 1.0);
 
         // Out-of-range errors.
@@ -411,8 +428,17 @@ mod tests {
     fn interpolate_endpoints() {
         let mut map = DngHueSatMap::new();
         map.set_divisions(4, 4, 1).unwrap();
-        map.set_delta(0, 1, 0, HSBModify { hue_shift: 1.0, sat_scale: 1.0, val_scale: 1.0 })
-            .unwrap();
+        map.set_delta(
+            0,
+            1,
+            0,
+            HSBModify {
+                hue_shift: 1.0,
+                sat_scale: 1.0,
+                val_scale: 1.0,
+            },
+        )
+        .unwrap();
         map.assign_new_unique_runtime_fingerprint();
 
         // weight 1.0 -> map1.

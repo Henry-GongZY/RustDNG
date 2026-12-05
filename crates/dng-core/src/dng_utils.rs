@@ -39,12 +39,20 @@ pub fn abs_int32(x: int32) -> uint32 {
 
 #[inline]
 pub fn min_int32(x: int32, y: int32) -> int32 {
-    if x <= y { x } else { y }
+    if x <= y {
+        x
+    } else {
+        y
+    }
 }
 
 #[inline]
 pub fn max_int32(x: int32, y: int32) -> int32 {
-    if x >= y { x } else { y }
+    if x >= y {
+        x
+    } else {
+        y
+    }
 }
 
 #[inline]
@@ -62,12 +70,20 @@ pub fn pin_int32_between(a: int32, x: int32, b: int32) -> int32 {
 
 #[inline]
 pub fn min_uint16(x: uint16, y: uint16) -> uint16 {
-    if x <= y { x } else { y }
+    if x <= y {
+        x
+    } else {
+        y
+    }
 }
 
 #[inline]
 pub fn max_uint16(x: uint16, y: uint16) -> uint16 {
-    if x >= y { x } else { y }
+    if x >= y {
+        x
+    } else {
+        y
+    }
 }
 
 #[inline]
@@ -79,7 +95,11 @@ pub fn pin_int16(x: int32) -> int16 {
 
 #[inline]
 pub fn min_uint32(x: uint32, y: uint32) -> uint32 {
-    if x <= y { x } else { y }
+    if x <= y {
+        x
+    } else {
+        y
+    }
 }
 
 #[inline]
@@ -89,7 +109,11 @@ pub fn min_uint32_3(x: uint32, y: uint32, z: uint32) -> uint32 {
 
 #[inline]
 pub fn max_uint32(x: uint32, y: uint32) -> uint32 {
-    if x >= y { x } else { y }
+    if x >= y {
+        x
+    } else {
+        y
+    }
 }
 
 #[inline]
@@ -261,12 +285,20 @@ pub fn abs_int64(x: int64) -> uint64 {
 
 #[inline]
 pub fn min_int64(x: int64, y: int64) -> int64 {
-    if x <= y { x } else { y }
+    if x <= y {
+        x
+    } else {
+        y
+    }
 }
 
 #[inline]
 pub fn max_int64(x: int64, y: int64) -> int64 {
-    if x >= y { x } else { y }
+    if x >= y {
+        x
+    } else {
+        y
+    }
 }
 
 #[inline]
@@ -276,12 +308,20 @@ pub fn pin_int64(min: int64, x: int64, max: int64) -> int64 {
 
 #[inline]
 pub fn min_uint64(x: uint64, y: uint64) -> uint64 {
-    if x <= y { x } else { y }
+    if x <= y {
+        x
+    } else {
+        y
+    }
 }
 
 #[inline]
 pub fn max_uint64(x: uint64, y: uint64) -> uint64 {
-    if x >= y { x } else { y }
+    if x >= y {
+        x
+    } else {
+        y
+    }
 }
 
 #[inline]
@@ -293,17 +333,29 @@ pub fn pin_uint64(min: uint64, x: uint64, max: uint64) -> uint64 {
 
 #[inline]
 pub fn abs_real32(x: real32) -> real32 {
-    if x < 0.0 { -x } else { x }
+    if x < 0.0 {
+        -x
+    } else {
+        x
+    }
 }
 
 #[inline]
 pub fn min_real32(x: real32, y: real32) -> real32 {
-    if x < y { x } else { y }
+    if x < y {
+        x
+    } else {
+        y
+    }
 }
 
 #[inline]
 pub fn max_real32(x: real32, y: real32) -> real32 {
-    if x > y { x } else { y }
+    if x > y {
+        x
+    } else {
+        y
+    }
 }
 
 #[inline]
@@ -357,17 +409,29 @@ pub fn lerp_real32(a: real32, b: real32, t: real32) -> real32 {
 
 #[inline]
 pub fn abs_real64(x: real64) -> real64 {
-    if x < 0.0 { -x } else { x }
+    if x < 0.0 {
+        -x
+    } else {
+        x
+    }
 }
 
 #[inline]
 pub fn min_real64(x: real64, y: real64) -> real64 {
-    if x < y { x } else { y }
+    if x < y {
+        x
+    } else {
+        y
+    }
 }
 
 #[inline]
 pub fn max_real64(x: real64, y: real64) -> real64 {
-    if x > y { x } else { y }
+    if x > y {
+        x
+    } else {
+        y
+    }
 }
 
 #[inline]
@@ -537,7 +601,11 @@ pub fn dng_rgb_to_hsv(r: real32, g: real32, b: real32) -> (real32, real32, real3
     if gap > 0.0 {
         let h = if r == v {
             let h = (g - b) / gap;
-            if h < 0.0 { h + 6.0 } else { h }
+            if h < 0.0 {
+                h + 6.0
+            } else {
+                h
+            }
         } else if g == v {
             2.0 + (b - r) / gap
         } else {
@@ -915,7 +983,9 @@ impl DngDither {
             *item = value;
         }
 
-        DngDither { noise_buffer: buffer }
+        DngDither {
+            noise_buffer: buffer,
+        }
     }
 
     /// `DngDither::Get ()`.
@@ -982,7 +1052,9 @@ impl DngLineReal32 {
 
 /// `MinBackwardVersionForCompression`.
 pub fn min_backward_version_for_compression(compression: uint32) -> uint32 {
-    use crate::dng_tag_values::{ccJXL, ccLossyJPEG, dngVersion_1_1_0_0, dngVersion_1_4_0_0, dngVersion_1_7_0_0};
+    use crate::dng_tag_values::{
+        ccJXL, ccLossyJPEG, dngVersion_1_1_0_0, dngVersion_1_4_0_0, dngVersion_1_7_0_0,
+    };
 
     if compression == ccLossyJPEG {
         return dngVersion_1_4_0_0;
@@ -1005,7 +1077,10 @@ pub fn histogram_area(
     max_value: uint32,
     plane: uint32,
 ) -> DngResult<()> {
-    debug_assert!(image.pixel_type() == crate::dng_tag_types::ttShort, "Unsupported pixel type");
+    debug_assert!(
+        image.pixel_type() == crate::dng_tag_types::ttShort,
+        "Unsupported pixel type"
+    );
 
     let need = (max_value as usize + 1) * std::mem::size_of::<uint32>();
     if std::mem::size_of_val(hist) < need {
@@ -1243,9 +1318,8 @@ impl DngImageSequenceInfo {
     /// `MakeTag (allocator)` — serializes to a `TagOwnedDataPtr` with
     /// `tcImageSequenceInfo` / `ttUndefined`.
     pub fn make_tag(&self) -> DngResult<crate::dng_tiff_directory::TagOwnedDataPtr> {
-        
-        use crate::dng_tags::tcImageSequenceInfo;
         use crate::dng_tag_types::ttUndefined;
+        use crate::dng_tags::tcImageSequenceInfo;
 
         let mut stream = crate::dng_memory_stream::DngMemoryStream::new().stream();
 
@@ -1384,9 +1458,8 @@ impl DngImageStats {
     /// `MakeTag (allocator)` — serializes to a `TagOwnedDataPtr` with
     /// `tcImageStats` / `ttUndefined` (big endian).
     pub fn make_tag(&self) -> DngResult<crate::dng_tiff_directory::TagOwnedDataPtr> {
-        
-        use crate::dng_tags::tcImageStats;
         use crate::dng_tag_types::ttUndefined;
+        use crate::dng_tags::tcImageStats;
 
         let mut stream = crate::dng_memory_stream::DngMemoryStream::new().stream();
         let saved = stream.big_endian();
@@ -1394,7 +1467,11 @@ impl DngImageStats {
 
         stream.put_uint32(self.tag_count())?;
 
-        put_real32_vec(&mut stream, Self::kTag_WeightedAverage, &self.weighted_average)?;
+        put_real32_vec(
+            &mut stream,
+            Self::kTag_WeightedAverage,
+            &self.weighted_average,
+        )?;
         put_weighted_samples(&mut stream, &self.weighted_samples)?;
         put_real32_vec(&mut stream, Self::kTag_Weights, &self.weights)?;
         put_real32_vec(&mut stream, Self::kTag_ColorAverage, &self.color_average)?;
@@ -1658,7 +1735,13 @@ mod tests {
             compute_buffer_size(ttFloat, tile, 2, PaddingType::padSIMDBytes).unwrap(),
             256
         );
-        assert!(compute_buffer_size(ttShort, crate::dng_point::DngPoint::new(-1, 5), 1, PaddingType::padNone).is_err());
+        assert!(compute_buffer_size(
+            ttShort,
+            crate::dng_point::DngPoint::new(-1, 5),
+            1,
+            PaddingType::padNone
+        )
+        .is_err());
     }
 
     #[test]
@@ -1672,7 +1755,10 @@ mod tests {
                 assert_eq!(back, 0);
             } else if f.is_infinite() {
                 // Infinity maps to max finite value per C++.
-                assert_eq!(f32::from_bits(back), f32::from_bits(0x7F7FFFFF).max(f32::from_bits(back)));
+                assert_eq!(
+                    f32::from_bits(back),
+                    f32::from_bits(0x7F7FFFFF).max(f32::from_bits(back))
+                );
             } else {
                 let round = f32::from_bits(back);
                 assert!((round - f).abs() <= f.abs() * 1e-3 + 1e-7, "{f} -> {round}");
@@ -1683,7 +1769,10 @@ mod tests {
         assert_eq!(dng_half_to_float(0x3C00), 0x3F800000); // 1.0
         assert_eq!(dng_half_to_float(0x0000), 0); // +0
         assert_eq!(dng_half_to_float(0x8000), 0x80000000); // -0
-        assert_eq!(dng_half_to_float(0x7C00), ((0x1e + 127 - 15) << 23) | (0x3ff << 13)); // +inf -> max 16-bit values
+        assert_eq!(
+            dng_half_to_float(0x7C00),
+            ((0x1e + 127 - 15) << 23) | (0x3ff << 13)
+        ); // +inf -> max 16-bit values
         assert_eq!(dng_half_to_float(0x7E00), 0); // NaN -> 0
     }
 
@@ -1740,8 +1829,14 @@ mod tests {
         stats.weights = vec![0.5, 0.25, 0.25];
         stats.weighted_average = vec![0.75];
         stats.weighted_samples = vec![
-            WeightedSample { frac: 0.25, value: 1.0 },
-            WeightedSample { frac: 0.5, value: 2.0 },
+            WeightedSample {
+                frac: 0.25,
+                value: 1.0,
+            },
+            WeightedSample {
+                frac: 0.5,
+                value: 2.0,
+            },
         ];
         stats.color_samples = vec![ColorSample {
             frac: 0.3,

@@ -234,7 +234,9 @@ mod tests {
 
     /// Simple deterministic LCG so the test has no external dependencies.
     fn lcg(state: &mut u64) -> f32 {
-        *state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+        *state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
         let v = ((*state >> 33) as u32) as f32 / u32::MAX as f32;
         v * 2.0 - 1.0
     }
@@ -281,7 +283,12 @@ mod tests {
     fn forward_mat_is_inverse_of_inv_mat() {
         let c = xyb_constants();
         // identity checks on unit vectors and a few mixed vectors
-        for vec in [[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.0, 1.0], [0.3, 0.7, 0.1]] {
+        for vec in [
+            [1.0, 0.0, 0.0],
+            [0.0, 1.0, 0.0],
+            [0.0, 0.0, 1.0],
+            [0.3, 0.7, 0.1],
+        ] {
             let through = [
                 c.forward_mat[0] * vec[0] + c.forward_mat[1] * vec[1] + c.forward_mat[2] * vec[2],
                 c.forward_mat[3] * vec[0] + c.forward_mat[4] * vec[1] + c.forward_mat[5] * vec[2],

@@ -18,10 +18,10 @@
 use crate::dng_date_time::DngDateTime;
 use crate::dng_errors::DngResult;
 use crate::dng_matrix::{DngMatrix, DngVector};
+use crate::dng_sdk_limits::kMaxColorPlanes;
 use crate::dng_stream::DngStream;
 use crate::dng_string::DngString;
 use crate::dng_tag_types::*;
-use crate::dng_sdk_limits::kMaxColorPlanes;
 use crate::dng_tag_values::*;
 use crate::dng_types::{int32, real64, uint16, uint32, uint64, uint8};
 
@@ -81,7 +81,11 @@ pub fn check_raw_ifd(
 }
 
 /// `CheckCFA`.
-pub fn check_cfa(_parent_code: uint32, _tag_code: uint32, photometric_interpretation: uint32) -> bool {
+pub fn check_cfa(
+    _parent_code: uint32,
+    _tag_code: uint32,
+    photometric_interpretation: uint32,
+) -> bool {
     photometric_interpretation == piCFA
 }
 
@@ -109,7 +113,10 @@ pub fn parse_string_tag(
     }
 
     // Truncate at the first NUL.
-    let nul = buffer.iter().position(|&b| b == 0).unwrap_or(tag_count as usize);
+    let nul = buffer
+        .iter()
+        .position(|&b| b == 0)
+        .unwrap_or(tag_count as usize);
     let mut value = buffer[..nul].to_vec();
 
     if trim_blanks {
@@ -227,7 +234,12 @@ pub fn parse_matrix_tag(
     rows: uint32,
     cols: uint32,
 ) -> DngResult<Option<DngMatrix>> {
-    if !check_tag_type(parent_code, tag_code, tag_type, &[ttSRational as uint16, ttDouble as uint16]) {
+    if !check_tag_type(
+        parent_code,
+        tag_code,
+        tag_type,
+        &[ttSRational as uint16, ttDouble as uint16],
+    ) {
         return Ok(None);
     }
 
@@ -263,7 +275,12 @@ pub fn parse_vector_tag(
     tag_count: uint32,
     count: uint32,
 ) -> DngResult<Option<DngVector>> {
-    if !check_tag_type(parent_code, tag_code, tag_type, &[ttSRational as uint16, ttDouble as uint16]) {
+    if !check_tag_type(
+        parent_code,
+        tag_code,
+        tag_type,
+        &[ttSRational as uint16, ttDouble as uint16],
+    ) {
         return Ok(None);
     }
 
@@ -364,8 +381,18 @@ mod tests {
 
     #[test]
     fn check_helpers() {
-        assert!(check_tag_type(0, 0, ttShort as uint32, &[ttShort as uint16, ttLong as uint16]));
-        assert!(!check_tag_type(0, 0, ttAscii as uint32, &[ttShort as uint16]));
+        assert!(check_tag_type(
+            0,
+            0,
+            ttShort as uint32,
+            &[ttShort as uint16, ttLong as uint16]
+        ));
+        assert!(!check_tag_type(
+            0,
+            0,
+            ttAscii as uint32,
+            &[ttShort as uint16]
+        ));
 
         assert!(check_tag_count(0, 0, 3, 3, 0));
         assert!(check_tag_count(0, 0, 5, 2, 6));
@@ -458,11 +485,9 @@ mod tests {
         }
         stream.set_read_position(0).unwrap();
 
-        let m = parse_matrix_tag(
-            &mut stream, 0, 0, ttSRational as uint32, 4, 2, 2,
-        )
-        .unwrap()
-        .unwrap();
+        let m = parse_matrix_tag(&mut stream, 0, 0, ttSRational as uint32, 4, 2, 2)
+            .unwrap()
+            .unwrap();
 
         assert_eq!(m.get(0, 0), 0.5);
         assert_eq!(m.get(0, 1), 0.25);

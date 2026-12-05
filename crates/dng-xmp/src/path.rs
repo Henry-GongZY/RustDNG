@@ -59,7 +59,9 @@ fn parse_step_text(text: &str, is_first: bool) -> Result<PathStep, XmpError> {
         if !is_first {
             Ok(PathStep::Qualifier { ns, name })
         } else {
-            Err(XmpError::BadPath("path cannot start with a qualifier".into()))
+            Err(XmpError::BadPath(
+                "path cannot start with a qualifier".into(),
+            ))
         }
     } else if is_first {
         Ok(PathStep::Root { ns, name })
@@ -150,11 +152,7 @@ pub fn parse_path(prop: &str) -> Result<Vec<PathStep>, XmpError> {
 /// the 1-based index is appended as `[i]` to the array name (which may be a
 /// composed path itself). The toolkit does not include the schema prefix in
 /// the composed path — callers pass whatever prefix form the array name uses.
-pub fn compose_array_item_path(
-    schema_prefix: &str,
-    array_name: &str,
-    index: usize,
-) -> String {
+pub fn compose_array_item_path(schema_prefix: &str, array_name: &str, index: usize) -> String {
     let _ = schema_prefix;
     format!("{array_name}[{index}]")
 }

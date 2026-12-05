@@ -24,7 +24,7 @@
 // Western-locale Windows where most such DNG metadata originates) and the
 // C++ "other platform" fallbacks for `Set_JIS_X208_1990` and `Compare`.
 
-use crate::dng_types::{int32, uint32, uint16};
+use crate::dng_types::{int32, uint16, uint32};
 use crate::dng_utils::force_uppercase;
 
 pub const kREPLACEMENT_CHARACTER: uint32 = 0x0000FFFD;
@@ -159,14 +159,15 @@ impl DngString {
     /// `*offset` is advanced and the second tuple element reports validity.
     pub fn decode_utf8_at(bytes: &[u8], offset: &mut usize, max_bytes: uint32) -> (uint32, bool) {
         static gUTF8Bytes: [u8; 256] = [
-            1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
-            1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
-            1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
-            1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,1,
-            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-            0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,
-            2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,2,
-            3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,3,4,4,4,4,4,4,4,4,5,5,5,5,6,6,6,6
+            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1,
+            1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
+            0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2,
+            2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 2, 3, 3, 3, 3, 3, 3, 3, 3,
+            3, 3, 3, 3, 3, 3, 3, 3, 4, 4, 4, 4, 4, 4, 4, 4, 5, 5, 5, 5, 6, 6, 6, 6,
         ];
 
         let start = *offset;
@@ -207,8 +208,7 @@ impl DngString {
             }
             1 => (a_char, true),
             2 => {
-                a_char = ((a_char << 6).wrapping_add(n_buf[1] as uint32))
-                    .wrapping_sub(0x00003080);
+                a_char = ((a_char << 6).wrapping_add(n_buf[1] as uint32)).wrapping_sub(0x00003080);
                 Self::validate_decoded(a_char, *offset)
             }
             3 => {
@@ -220,7 +220,7 @@ impl DngString {
             4 => {
                 a_char = ((((((a_char << 6).wrapping_add(n_buf[1] as uint32)) << 6)
                     .wrapping_add(n_buf[2] as uint32))
-                << 6)
+                    << 6)
                     .wrapping_add(n_buf[3] as uint32))
                 .wrapping_sub(0x03C82080);
                 Self::validate_decoded(a_char, *offset)
@@ -228,9 +228,9 @@ impl DngString {
             5 => {
                 a_char = ((((((((a_char << 6).wrapping_add(n_buf[1] as uint32)) << 6)
                     .wrapping_add(n_buf[2] as uint32))
-                << 6)
+                    << 6)
                     .wrapping_add(n_buf[3] as uint32))
-                << 6)
+                    << 6)
                     .wrapping_add(n_buf[4] as uint32))
                 .wrapping_sub(0xFA082080);
                 Self::validate_decoded(a_char, *offset)
@@ -238,11 +238,11 @@ impl DngString {
             6 => {
                 a_char = ((((((((((a_char << 6).wrapping_add(n_buf[1] as uint32)) << 6)
                     .wrapping_add(n_buf[2] as uint32))
-                << 6)
+                    << 6)
                     .wrapping_add(n_buf[3] as uint32))
-                << 6)
+                    << 6)
                     .wrapping_add(n_buf[4] as uint32))
-                << 6)
+                    << 6)
                     .wrapping_add(n_buf[5] as uint32))
                 .wrapping_sub(0x82082080);
                 Self::validate_decoded(a_char, *offset)
@@ -587,7 +587,10 @@ impl DngString {
 
     /// `SetLineEndings (ending)`.
     pub fn set_line_endings(&mut self, ending: u8) {
-        debug_assert!(ending == b'\n' || ending == b'\r', "Unexpected line ending in dng_string::SetLineEndings");
+        debug_assert!(
+            ending == b'\n' || ending == b'\r',
+            "Unexpected line ending in dng_string::SetLineEndings"
+        );
 
         if let Some(data) = &self.data {
             let other_ending: u8 = if ending == b'\n' { b'\r' } else { b'\n' };

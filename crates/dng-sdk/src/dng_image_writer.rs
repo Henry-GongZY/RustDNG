@@ -30,13 +30,13 @@ use dng_core::dng_exceptions::{bad_format, program_error};
 use dng_core::dng_host::DngHost;
 use dng_core::dng_image::DngImage;
 use dng_core::dng_pixel_buffer::{DngPixelBuffer, PixelData};
-use dng_core::dng_rect::DngRect;
 use dng_core::dng_rational::{DngSRational, DngURational};
+use dng_core::dng_rect::DngRect;
 use dng_core::dng_stream::DngStream;
 use dng_core::dng_string::DngString;
 use dng_core::dng_tag_types::{ttByte, ttFloat, ttLong, ttShort, ttUndefined};
 use dng_core::dng_tag_values::{
-    ccDeflate, ccJXL, ccJPEG, ccLossyJPEG, ccUncompressed, cpFloatingPoint, cpHorizontalDifference,
+    ccDeflate, ccJPEG, ccJXL, ccLossyJPEG, ccUncompressed, cpFloatingPoint, cpHorizontalDifference,
     cpNullPredictor, dngVersion_1_1_0_0, dngVersion_1_4_0_0, dngVersion_1_5_0_0,
     dngVersion_1_6_0_0, dngVersion_1_7_0_0, pcInterleaved, piCFA, piDepth, piGainMap, piLinearRaw,
     piPhotometricMask, sfDepthMap, sfEnhancedImage, sfFloatingPoint, sfGainMap, sfPreviewImage,
@@ -45,25 +45,25 @@ use dng_core::dng_tag_values::{
 use dng_core::dng_tags::{
     tcActiveArea, tcAnalogBalance, tcAsShotNeutral, tcAsShotWhiteXY, tcBaselineExposure,
     tcBaselineSharpness, tcBayerGreenSplit, tcBestQualityScale, tcBitsPerSample, tcBlackLevel,
-    tcCalibrationIlluminant1, tcCalibrationIlluminant2, tcCameraCalibration1, tcCameraCalibration2,
-    tcCFALayout, tcCFAPattern, tcCFAPlaneColor, tcCFARepeatPatternDim, tcColorMatrix1,
-    tcColorMatrix2, tcColorimetricReference, tcCompression, tcDefaultCropOrigin,
-    tcDefaultCropSize, tcDefaultScale, tcDepthFar, tcDepthFormat, tcDepthMeasureType, tcDepthNear,
-    tcDepthUnits, tcDNGBackwardVersion, tcDNGVersion, tcEnhanceParams, tcExifIFD,
-    tcForwardMatrix1, tcForwardMatrix2, tcImageDescription, tcImageLength, tcImageWidth,
-    tcIPTC_NAA, tcMaskSubArea, tcMaskedAreas, tcNewSubFileType, tcNoiseProfile,
-    tcNoiseReductionApplied, tcOpcodeList1, tcOpcodeList2, tcOpcodeList3, tcOrientation,
-    tcPhotometricInterpretation, tcPlanarConfiguration, tcPredictor, tcProfileGainTableMap,
-    tcProfileGainTableMap2, tcProfileName, tcRawDataUniqueID, tcRGBTables, tcSampleFormat,
-    tcSamplesPerPixel, tcSemanticInstanceID, tcSemanticName, tcShadowScale, tcSoftware,
-    tcStripByteCounts, tcStripOffsets, tcSubIFDs, tcTileByteCounts, tcTileLength, tcTileOffsets,
-    tcTileWidth, tcUniqueCameraModel, tcWhiteLevel, tcXMP,
+    tcCFALayout, tcCFAPattern, tcCFAPlaneColor, tcCFARepeatPatternDim, tcCalibrationIlluminant1,
+    tcCalibrationIlluminant2, tcCameraCalibration1, tcCameraCalibration2, tcColorMatrix1,
+    tcColorMatrix2, tcColorimetricReference, tcCompression, tcDNGBackwardVersion, tcDNGVersion,
+    tcDefaultCropOrigin, tcDefaultCropSize, tcDefaultScale, tcDepthFar, tcDepthFormat,
+    tcDepthMeasureType, tcDepthNear, tcDepthUnits, tcEnhanceParams, tcExifIFD, tcForwardMatrix1,
+    tcForwardMatrix2, tcIPTC_NAA, tcImageDescription, tcImageLength, tcImageWidth, tcMaskSubArea,
+    tcMaskedAreas, tcNewSubFileType, tcNoiseProfile, tcNoiseReductionApplied, tcOpcodeList1,
+    tcOpcodeList2, tcOpcodeList3, tcOrientation, tcPhotometricInterpretation,
+    tcPlanarConfiguration, tcPredictor, tcProfileGainTableMap, tcProfileGainTableMap2,
+    tcProfileName, tcRGBTables, tcRawDataUniqueID, tcSampleFormat, tcSamplesPerPixel,
+    tcSemanticInstanceID, tcSemanticName, tcShadowScale, tcSoftware, tcStripByteCounts,
+    tcStripOffsets, tcSubIFDs, tcTileByteCounts, tcTileLength, tcTileOffsets, tcTileWidth,
+    tcUniqueCameraModel, tcWhiteLevel, tcXMP,
 };
 use dng_core::dng_tiff_directory::{
     TagBigUints, TagOwnedDataPtr, TagSRationalPtr, TagString, TagURationalPtr, TagUint16,
     TagUint16Ptr, TagUint32, TagUint32Ptr,
 };
-use dng_core::dng_types::{int32, real32, real64, uint32, uint64, uint8, uint16};
+use dng_core::dng_types::{int32, real32, real64, uint16, uint32, uint64, uint8};
 use dng_core::dng_utils::max_uint32;
 use dng_core::DngResult;
 
@@ -521,10 +521,10 @@ impl DngImageWriter {
 
         // Should we save a compressed 32-bit integer file?
 
-        let is_compressed_32bit_integer =
-            raw_image.read().unwrap().pixel_type() == dng_core::dng_tag_types::ttLong
-                && max_backward_version >= dngVersion_1_4_0_0
-                && !uncompressed;
+        let is_compressed_32bit_integer = raw_image.read().unwrap().pixel_type()
+            == dng_core::dng_tag_types::ttLong
+            && max_backward_version >= dngVersion_1_4_0_0
+            && !uncompressed;
 
         // Figure out the compression to use. Most of the time this is
         // lossless JPEG.
@@ -579,9 +579,7 @@ impl DngImageWriter {
         let has_semantic_masks = negative.semantic_masks.iter().any(|m| m.mask.is_some());
         let has_gain_map_ifd = gain_map_image.is_some();
         let has_jxl_preview = preview_list
-            .map(|list| {
-                (0..list.count()).any(|i| list.preview(i).ifd.compression == ccJXL)
-            })
+            .map(|list| (0..list.count()).any(|i| list.preview(i).ifd.compression == ccJXL))
             .unwrap_or(false);
 
         if has_1_7_features
@@ -590,7 +588,8 @@ impl DngImageWriter {
             || has_semantic_masks
             || has_gain_map_ifd
             || has_jxl_preview
-            || negative.colorimetric_reference() == 2 // crOutputReferredHDR
+            || negative.colorimetric_reference() == 2
+        // crOutputReferredHDR
         {
             dng_version = max_uint32(dng_version, dngVersion_1_7_0_0);
         }
@@ -605,10 +604,7 @@ impl DngImageWriter {
         {
             let mut p0 = crate::dng_camera_profile::DngCameraProfile::new();
             if negative.get_profile_by_id(&DngCameraProfileId::default(), &mut p0, true, None) {
-                has_rgb_tables = p0
-                    .masked_rgb_tables()
-                    .map(|t| !t.is_nop())
-                    .unwrap_or(false);
+                has_rgb_tables = p0.masked_rgb_tables().map(|t| !t.is_nop()).unwrap_or(false);
             }
         }
 
@@ -618,7 +614,10 @@ impl DngImageWriter {
 
         // Check DNG 1.5 feature usage.
 
-        let has_depth_map = negative.raw_depth_map().or_else(|| negative.depth_map()).is_some();
+        let has_depth_map = negative
+            .raw_depth_map()
+            .or_else(|| negative.depth_map())
+            .is_some();
         let has_enhanced_image = negative.stage3_image().is_some_and(|s3| {
             negative.enhance_params.not_empty()
                 && negative
@@ -822,8 +821,7 @@ impl DngImageWriter {
         // to the stream by the tag-set builder (at the current end position —
         // they land after the IFD blocks computed below).
 
-        let big_table_payloads =
-            self.write_big_table_tags(&mut main_ifd, metadata)?;
+        let big_table_payloads = self.write_big_table_tags(&mut main_ifd, metadata)?;
 
         // ProfileGainTableMap / ProfileGainTableMap2 (DNG 1.6 / 1.7).
 
@@ -979,17 +977,10 @@ impl DngImageWriter {
         {
             let mut profile = crate::dng_camera_profile::DngCameraProfile::new();
 
-            if negative.get_profile_by_id(
-                &DngCameraProfileId::default(),
-                &mut profile,
-                true,
-                None,
-            ) {
+            if negative.get_profile_by_id(&DngCameraProfileId::default(), &mut profile, true, None)
+            {
                 if !profile.name().is_empty() {
-                    main_ifd.add(Box::new(string_tag(
-                        tcProfileName,
-                        profile.name().clone(),
-                    )));
+                    main_ifd.add(Box::new(string_tag(tcProfileName, profile.name().clone())));
                 }
                 if profile.calibration_illuminant1() != 0 {
                     main_ifd.add(Box::new(TagUint16::new(
@@ -1169,10 +1160,7 @@ impl DngImageWriter {
 
                 let r = urational_from_real64(black);
 
-                raw_ifd.add(Box::new(urationals_tag(
-                    tcBlackLevel,
-                    vec![(r.n, r.d)],
-                )));
+                raw_ifd.add(Box::new(urationals_tag(tcBlackLevel, vec![(r.n, r.d)])));
             }
 
             if !info.white_level.is_empty() {
@@ -1180,10 +1168,7 @@ impl DngImageWriter {
 
                 let r = urational_from_real64(white);
 
-                raw_ifd.add(Box::new(urationals_tag(
-                    tcWhiteLevel,
-                    vec![(r.n, r.d)],
-                )));
+                raw_ifd.add(Box::new(urationals_tag(tcWhiteLevel, vec![(r.n, r.d)])));
             }
         }
 
@@ -1619,7 +1604,8 @@ impl DngImageWriter {
                     }
                 }
                 if negative.stage3_black_level != 0 {
-                    let bl = vec![negative.stage3_black_level; enhanced_info.samples_per_pixel as usize];
+                    let bl =
+                        vec![negative.stage3_black_level; enhanced_info.samples_per_pixel as usize];
                     enhanced_dir.add(Box::new(u16s_tag(tcBlackLevel, bl)));
                 }
                 if negative.raw_default_scale_h != *negative.default_scale_h()
@@ -1921,7 +1907,11 @@ impl DngImageWriter {
 
             let mut encode_stream = sink.stream();
 
-            self.encode_raw_image(&*raw_image.read().unwrap(), &raw_ifd_info, &mut encode_stream)?;
+            self.encode_raw_image(
+                &*raw_image.read().unwrap(),
+                &raw_ifd_info,
+                &mut encode_stream,
+            )?;
 
             encode_stream.flush()?;
 
@@ -2008,10 +1998,8 @@ impl DngImageWriter {
                 cursor += payload.len() as uint64;
             }
 
-            main_ifd.set_tag_u64_values(
-                dng_core::dng_tags::tcBigTableOffsets as uint16,
-                &bt_offsets,
-            );
+            main_ifd
+                .set_tag_u64_values(dng_core::dng_tags::tcBigTableOffsets as uint16, &bt_offsets);
 
             for extra in &mut extra_sub_ifds {
                 let mut t_offsets = Vec::with_capacity(extra.tiles.len());
@@ -2162,7 +2150,9 @@ impl DngImageWriter {
                         pcInterleaved,
                         PixelData::U8(vec![
                             0u8;
-                            bounds.w() as usize * bounds.h() as usize * image.planes() as usize
+                            bounds.w() as usize
+                                * bounds.h() as usize
+                                * image.planes() as usize
                         ]),
                     )?;
                     image.get(&mut buffer, dng_core::dng_image::EdgeNone, 0, 0)?;
@@ -2182,7 +2172,9 @@ impl DngImageWriter {
                         pcInterleaved,
                         PixelData::U32(vec![
                             0u32;
-                            bounds.w() as usize * bounds.h() as usize * image.planes() as usize
+                            bounds.w() as usize
+                                * bounds.h() as usize
+                                * image.planes() as usize
                         ]),
                     )?;
                     image.get(&mut buffer, dng_core::dng_image::EdgeNone, 0, 0)?;
@@ -2218,12 +2210,10 @@ impl DngImageWriter {
                     for row in 0..bounds.h() as usize {
                         let base = row * cols;
 
-                        let mut row_bytes =
-                            Vec::with_capacity(cols * bytes_per_sample);
+                        let mut row_bytes = Vec::with_capacity(cols * bytes_per_sample);
 
                         for col in 0..cols {
-                            row_bytes
-                                .extend_from_slice(&floats[base + col].to_le_bytes());
+                            row_bytes.extend_from_slice(&floats[base + col].to_le_bytes());
                         }
 
                         raw.extend_from_slice(&encode_fp_delta(
@@ -2284,14 +2274,7 @@ impl DngImageWriter {
                     16
                 };
 
-                encode_lossless_jpeg_tile(
-                    image,
-                    bounds,
-                    0,
-                    image.planes(),
-                    bit_depth,
-                    stream,
-                )?;
+                encode_lossless_jpeg_tile(image, bounds, 0, image.planes(), bit_depth, stream)?;
             }
 
             x if x == ccLossyJPEG => {
@@ -2726,7 +2709,14 @@ mod tests {
         let mut writer = DngImageWriter::new();
 
         writer
-            .write_dng(&mut host, &mut stream, &mut negative, dngVersion_1_4_0_0, false, false)
+            .write_dng(
+                &mut host,
+                &mut stream,
+                &mut negative,
+                dngVersion_1_4_0_0,
+                false,
+                false,
+            )
             .unwrap();
 
         stream.flush().unwrap();
@@ -2752,7 +2742,9 @@ mod tests {
 
         let mut re_negative = DngNegative::new(&mut host).unwrap();
 
-        re_negative.parse(&mut host, &mut stream, &mut info).unwrap();
+        re_negative
+            .parse(&mut host, &mut stream, &mut info)
+            .unwrap();
         re_negative
             .post_parse(&mut host, &mut stream, &mut info)
             .unwrap();
@@ -2791,7 +2783,10 @@ mod tests {
                     t if t == ttFloat => {
                         let v = buf.const_pixel_f32(row, col, 0).unwrap();
                         let expected = ((row * width as int32 + col) as f32) * 0.25 - 1.0;
-                        assert!((v - expected).abs() < 1e-6, "f32 at {row},{col}: {v} vs {expected}");
+                        assert!(
+                            (v - expected).abs() < 1e-6,
+                            "f32 at {row},{col}: {v} vs {expected}"
+                        );
                     }
                     _ => panic!("unsupported"),
                 }
@@ -2855,13 +2850,8 @@ mod tests {
 
         let img = image.read().unwrap();
 
-        DngImageWriter::set_encode_settings_for_ifd(
-            &*img,
-            false,
-            dngVersion_1_4_0_0,
-            &mut info,
-        )
-        .unwrap();
+        DngImageWriter::set_encode_settings_for_ifd(&*img, false, dngVersion_1_4_0_0, &mut info)
+            .unwrap();
 
         assert_eq!(info.compression, ccJPEG);
 
@@ -3184,17 +3174,19 @@ pub fn build_exif_tag_set(
     let mut exif_ifd = dng_core::dng_tiff_directory::DngTiffDirectory::new();
     let mut gps_ifd = dng_core::dng_tiff_directory::DngTiffDirectory::new();
 
-    use dng_core::dng_tags as tags;
     use dng_core::dng_tag_types as tt;
+    use dng_core::dng_tags as tags;
 
     macro_rules! owned_undef {
         ($code:expr, $data:expr) => {
-            exif_ifd.add(Box::new(dng_core::dng_tiff_directory::TagOwnedDataPtr::new(
-                $code as uint16,
-                tt::ttUndefined as uint16,
-                $data.len() as uint32,
-                std::sync::Arc::new($data),
-            )))
+            exif_ifd.add(Box::new(
+                dng_core::dng_tiff_directory::TagOwnedDataPtr::new(
+                    $code as uint16,
+                    tt::ttUndefined as uint16,
+                    $data.len() as uint32,
+                    std::sync::Arc::new($data),
+                ),
+            ))
         };
     }
 
@@ -3222,10 +3214,12 @@ pub fn build_exif_tag_set(
     }
 
     if exif.shutter_speed_value.is_valid() {
-        exif_ifd.add(Box::new(dng_core::dng_tiff_directory::TagSRationalPtr::new(
-            tags::tcShutterSpeedValue as uint16,
-            vec![(exif.shutter_speed_value.n, exif.shutter_speed_value.d)],
-        )));
+        exif_ifd.add(Box::new(
+            dng_core::dng_tiff_directory::TagSRationalPtr::new(
+                tags::tcShutterSpeedValue as uint16,
+                vec![(exif.shutter_speed_value.n, exif.shutter_speed_value.d)],
+            ),
+        ));
     }
 
     if exif.fnumber.is_valid() {
@@ -3237,36 +3231,45 @@ pub fn build_exif_tag_set(
     }
 
     if exif.aperture_value.is_valid() {
-        exif_ifd.add(Box::new(dng_core::dng_tiff_directory::TagSRationalPtr::new(
-            tags::tcApertureValue as uint16,
-            vec![
-                (exif.aperture_value.n as int32, exif.aperture_value.d as int32)
-            ],
-        )));
+        exif_ifd.add(Box::new(
+            dng_core::dng_tiff_directory::TagSRationalPtr::new(
+                tags::tcApertureValue as uint16,
+                vec![(
+                    exif.aperture_value.n as int32,
+                    exif.aperture_value.d as int32,
+                )],
+            ),
+        ));
     }
 
     if exif.brightness_value.is_valid() {
-        exif_ifd.add(Box::new(dng_core::dng_tiff_directory::TagSRationalPtr::new(
-            tags::tcBrightnessValue as uint16,
-            vec![(exif.brightness_value.n, exif.brightness_value.d)],
-        )));
+        exif_ifd.add(Box::new(
+            dng_core::dng_tiff_directory::TagSRationalPtr::new(
+                tags::tcBrightnessValue as uint16,
+                vec![(exif.brightness_value.n, exif.brightness_value.d)],
+            ),
+        ));
     }
 
     if exif.exposure_bias_value.is_valid() {
-        exif_ifd.add(Box::new(dng_core::dng_tiff_directory::TagSRationalPtr::new(
-            tags::tcExposureBiasValue as uint16,
-            vec![(exif.exposure_bias_value.n, exif.exposure_bias_value.d)],
-        )));
+        exif_ifd.add(Box::new(
+            dng_core::dng_tiff_directory::TagSRationalPtr::new(
+                tags::tcExposureBiasValue as uint16,
+                vec![(exif.exposure_bias_value.n, exif.exposure_bias_value.d)],
+            ),
+        ));
     }
 
     if exif.max_aperture_value.is_valid() {
-        exif_ifd.add(Box::new(dng_core::dng_tiff_directory::TagSRationalPtr::new(
-            tags::tcMaxApertureValue as uint16,
-            vec![(
-                exif.max_aperture_value.n as int32,
-                exif.max_aperture_value.d as int32
-            )],
-        )));
+        exif_ifd.add(Box::new(
+            dng_core::dng_tiff_directory::TagSRationalPtr::new(
+                tags::tcMaxApertureValue as uint16,
+                vec![(
+                    exif.max_aperture_value.n as int32,
+                    exif.max_aperture_value.d as int32,
+                )],
+            ),
+        ));
     }
 
     if exif.subject_distance.is_valid() {
@@ -3722,10 +3725,12 @@ pub fn build_exif_tag_set(
                 .map(|r| (r.n as int32, r.d as int32))
                 .collect();
 
-            exif_ifd.add(Box::new(dng_core::dng_tiff_directory::TagSRationalPtr::new(
-                tags::tcLensSpecificationExif as uint16,
-                data,
-            )));
+            exif_ifd.add(Box::new(
+                dng_core::dng_tiff_directory::TagSRationalPtr::new(
+                    tags::tcLensSpecificationExif as uint16,
+                    data,
+                ),
+            ));
         }
 
         if exif.lens_make.not_empty() {
@@ -3760,18 +3765,14 @@ pub fn build_exif_tag_set(
             )));
         }
 
-        if exif.date_time_original.is_valid()
-            && exif.date_time_original.time_zone().is_valid()
-        {
+        if exif.date_time_original.is_valid() && exif.date_time_original.time_zone().is_valid() {
             exif_ifd.add(Box::new(dng_core::dng_tiff_directory::TagString::new(
                 tags::tcOffsetTimeOriginal as uint16,
                 exif.date_time_original.offset_time(),
             )));
         }
 
-        if exif.date_time_digitized.is_valid()
-            && exif.date_time_digitized.time_zone().is_valid()
-        {
+        if exif.date_time_digitized.is_valid() && exif.date_time_digitized.time_zone().is_valid() {
             exif_ifd.add(Box::new(dng_core::dng_tiff_directory::TagString::new(
                 tags::tcOffsetTimeDigitized as uint16,
                 exif.date_time_digitized.offset_time(),
@@ -3779,10 +3780,12 @@ pub fn build_exif_tag_set(
         }
 
         if exif.temperature.is_valid() {
-            exif_ifd.add(Box::new(dng_core::dng_tiff_directory::TagSRationalPtr::new(
-                tags::tcTemperature as uint16,
-                vec![(exif.temperature.n, exif.temperature.d)],
-            )));
+            exif_ifd.add(Box::new(
+                dng_core::dng_tiff_directory::TagSRationalPtr::new(
+                    tags::tcTemperature as uint16,
+                    vec![(exif.temperature.n, exif.temperature.d)],
+                ),
+            ));
         }
 
         if exif.humidity.is_valid() {
@@ -3802,10 +3805,12 @@ pub fn build_exif_tag_set(
         }
 
         if exif.water_depth.is_valid() {
-            exif_ifd.add(Box::new(dng_core::dng_tiff_directory::TagSRationalPtr::new(
-                tags::tcWaterDepth as uint16,
-                vec![(exif.water_depth.n, exif.water_depth.d)],
-            )));
+            exif_ifd.add(Box::new(
+                dng_core::dng_tiff_directory::TagSRationalPtr::new(
+                    tags::tcWaterDepth as uint16,
+                    vec![(exif.water_depth.n, exif.water_depth.d)],
+                ),
+            ));
         }
 
         if exif.acceleration.is_valid() {
@@ -3817,10 +3822,12 @@ pub fn build_exif_tag_set(
         }
 
         if exif.camera_elevation_angle.is_valid() {
-            exif_ifd.add(Box::new(dng_core::dng_tiff_directory::TagSRationalPtr::new(
-                tags::tcCameraElevationAngle as uint16,
-                vec![(exif.camera_elevation_angle.n, exif.camera_elevation_angle.d)],
-            )));
+            exif_ifd.add(Box::new(
+                dng_core::dng_tiff_directory::TagSRationalPtr::new(
+                    tags::tcCameraElevationAngle as uint16,
+                    vec![(exif.camera_elevation_angle.n, exif.camera_elevation_angle.d)],
+                ),
+            ));
         }
     }
 
@@ -3843,13 +3850,11 @@ pub fn build_exif_tag_set(
             exif.gps_latitude_ref.clone(),
         )));
 
-        let data: Vec<(uint32, uint32)> =
-            exif.gps_latitude.iter().map(|r| (r.n, r.d)).collect();
+        let data: Vec<(uint32, uint32)> = exif.gps_latitude.iter().map(|r| (r.n, r.d)).collect();
 
-        gps_ifd.add(Box::new(dng_core::dng_tiff_directory::TagURationalPtr::new(
-            tags::tcGPSLatitude as uint16,
-            data,
-        )));
+        gps_ifd.add(Box::new(
+            dng_core::dng_tiff_directory::TagURationalPtr::new(tags::tcGPSLatitude as uint16, data),
+        ));
     }
 
     if exif.gps_longitude_ref.not_empty() && exif.gps_longitude[0].is_valid() {
@@ -3858,22 +3863,25 @@ pub fn build_exif_tag_set(
             exif.gps_longitude_ref.clone(),
         )));
 
-        let data: Vec<(uint32, uint32)> =
-            exif.gps_longitude.iter().map(|r| (r.n, r.d)).collect();
+        let data: Vec<(uint32, uint32)> = exif.gps_longitude.iter().map(|r| (r.n, r.d)).collect();
 
-        gps_ifd.add(Box::new(dng_core::dng_tiff_directory::TagURationalPtr::new(
-            tags::tcGPSLongitude as uint16,
-            data,
-        )));
+        gps_ifd.add(Box::new(
+            dng_core::dng_tiff_directory::TagURationalPtr::new(
+                tags::tcGPSLongitude as uint16,
+                data,
+            ),
+        ));
     }
 
     if exif.gps_altitude_ref <= 0x0FF {
-        gps_ifd.add(Box::new(dng_core::dng_tiff_directory::TagOwnedDataPtr::new(
-            tags::tcGPSAltitudeRef as uint16,
-            tt::ttByte as uint16,
-            1,
-            std::sync::Arc::new(vec![exif.gps_altitude_ref as uint8]),
-        )));
+        gps_ifd.add(Box::new(
+            dng_core::dng_tiff_directory::TagOwnedDataPtr::new(
+                tags::tcGPSAltitudeRef as uint16,
+                tt::ttByte as uint16,
+                1,
+                std::sync::Arc::new(vec![exif.gps_altitude_ref as uint8]),
+            ),
+        ));
     }
 
     if exif.gps_altitude.is_valid() {
@@ -3885,13 +3893,14 @@ pub fn build_exif_tag_set(
     }
 
     if exif.gps_time_stamp[0].is_valid() {
-        let data: Vec<(uint32, uint32)> =
-            exif.gps_time_stamp.iter().map(|r| (r.n, r.d)).collect();
+        let data: Vec<(uint32, uint32)> = exif.gps_time_stamp.iter().map(|r| (r.n, r.d)).collect();
 
-        gps_ifd.add(Box::new(dng_core::dng_tiff_directory::TagURationalPtr::new(
-            tags::tcGPSTimeStamp as uint16,
-            data,
-        )));
+        gps_ifd.add(Box::new(
+            dng_core::dng_tiff_directory::TagURationalPtr::new(
+                tags::tcGPSTimeStamp as uint16,
+                data,
+            ),
+        ));
     }
 
     if exif.gps_satellites.not_empty() {
@@ -3981,16 +3990,15 @@ pub fn build_exif_tag_set(
             exif.gps_dest_latitude_ref.clone(),
         )));
 
-        let data: Vec<(uint32, uint32)> = exif
-            .gps_dest_latitude
-            .iter()
-            .map(|r| (r.n, r.d))
-            .collect();
+        let data: Vec<(uint32, uint32)> =
+            exif.gps_dest_latitude.iter().map(|r| (r.n, r.d)).collect();
 
-        gps_ifd.add(Box::new(dng_core::dng_tiff_directory::TagURationalPtr::new(
-            tags::tcGPSDestLatitude as uint16,
-            data,
-        )));
+        gps_ifd.add(Box::new(
+            dng_core::dng_tiff_directory::TagURationalPtr::new(
+                tags::tcGPSDestLatitude as uint16,
+                data,
+            ),
+        ));
     }
 
     if exif.gps_dest_longitude_ref.not_empty() && exif.gps_dest_longitude[0].is_valid() {
@@ -3999,16 +4007,15 @@ pub fn build_exif_tag_set(
             exif.gps_dest_longitude_ref.clone(),
         )));
 
-        let data: Vec<(uint32, uint32)> = exif
-            .gps_dest_longitude
-            .iter()
-            .map(|r| (r.n, r.d))
-            .collect();
+        let data: Vec<(uint32, uint32)> =
+            exif.gps_dest_longitude.iter().map(|r| (r.n, r.d)).collect();
 
-        gps_ifd.add(Box::new(dng_core::dng_tiff_directory::TagURationalPtr::new(
-            tags::tcGPSDestLongitude as uint16,
-            data,
-        )));
+        gps_ifd.add(Box::new(
+            dng_core::dng_tiff_directory::TagURationalPtr::new(
+                tags::tcGPSDestLongitude as uint16,
+                data,
+            ),
+        ));
     }
 
     if exif.gps_dest_bearing_ref.not_empty() {
@@ -4324,7 +4331,8 @@ impl DngImageWriter {
         }
 
         // Adobe 8BIM data (tcAdobeData: Marked, WebStatement, thumbnail, IPTC digest, image resources).
-        let adobe_data = build_adobe_data(options.metadata, extras.thumbnail, extras.image_resources)?;
+        let adobe_data =
+            build_adobe_data(options.metadata, extras.thumbnail, extras.image_resources)?;
         if !adobe_data.is_empty() {
             main_ifd.add(Box::new(owned_tag(
                 dng_core::dng_tags::tcAdobeData,
@@ -4372,14 +4380,26 @@ impl DngImageWriter {
             }
 
             let mut gm_dir = dng_core::dng_tiff_directory::DngTiffDirectory::new();
-            gm_dir.add(Box::new(TagUint32::new(tcNewSubFileType as uint16, sfGainMap)));
-            gm_dir.add(Box::new(TagUint32::new(tcImageWidth as uint16, gm_info.image_width)));
-            gm_dir.add(Box::new(TagUint32::new(tcImageLength as uint16, gm_info.image_length)));
+            gm_dir.add(Box::new(TagUint32::new(
+                tcNewSubFileType as uint16,
+                sfGainMap,
+            )));
+            gm_dir.add(Box::new(TagUint32::new(
+                tcImageWidth as uint16,
+                gm_info.image_width,
+            )));
+            gm_dir.add(Box::new(TagUint32::new(
+                tcImageLength as uint16,
+                gm_info.image_length,
+            )));
             gm_dir.add(Box::new(u16s_tag(
                 tcBitsPerSample,
                 vec![gm_info.bits_per_sample[0] as uint16; gm_planes as usize],
             )));
-            gm_dir.add(Box::new(TagUint16::new(tcCompression as uint16, gm_info.compression as uint16)));
+            gm_dir.add(Box::new(TagUint16::new(
+                tcCompression as uint16,
+                gm_info.compression as uint16,
+            )));
             gm_dir.add(Box::new(TagUint16::new(
                 tcPhotometricInterpretation as uint16,
                 piGainMap as uint16,
@@ -4396,7 +4416,10 @@ impl DngImageWriter {
                 tcSampleFormat,
                 vec![gm_info.sample_format[0] as uint16; gm_planes as usize],
             )));
-            gm_dir.add(Box::new(TagUint16::new(tcPredictor as uint16, gm_info.predictor as uint16)));
+            gm_dir.add(Box::new(TagUint16::new(
+                tcPredictor as uint16,
+                gm_info.predictor as uint16,
+            )));
             gm_dir.add(Box::new(u64s_tag(tcStripOffsets, vec![0])));
 
             let gm_encoded: Vec<uint8> = {
@@ -4585,8 +4608,14 @@ impl DngImageWriter {
 
         let mut bmff = DngBmffIo::new();
         // JXL container signature box + ftyp box.
-        bmff.add(Some(DngBmffBox::from_bytes(*b"JXL ", &[0x0D, 0x0A, 0x87, 0x0A])?));
-        bmff.add(Some(DngBmffBox::from_bytes(*b"ftyp", b"jxl \x00\x00\x00\x00jxl ")?));
+        bmff.add(Some(DngBmffBox::from_bytes(
+            *b"JXL ",
+            &[0x0D, 0x0A, 0x87, 0x0A],
+        )?));
+        bmff.add(Some(DngBmffBox::from_bytes(
+            *b"ftyp",
+            b"jxl \x00\x00\x00\x00jxl ",
+        )?));
 
         if let Some(meta) = metadata {
             if include_exif {
@@ -4595,10 +4624,7 @@ impl DngImageWriter {
                     &mut exif_main,
                     &meta.exif,
                     meta.is_maker_note_safe,
-                    meta.maker_note
-                        .as_ref()
-                        .map(|b| b.buffer())
-                        .unwrap_or(&[]),
+                    meta.maker_note.as_ref().map(|b| b.buffer()).unwrap_or(&[]),
                     false,
                 )?;
                 if !out.exif_ifd.is_empty() || !out.gps_ifd.is_empty() {
@@ -4615,10 +4641,8 @@ impl DngImageWriter {
                         dng_core::dng_tags::tcExifIFD as uint16,
                         &[exif_offset],
                     );
-                    exif_main.set_tag_u64_values(
-                        dng_core::dng_tags::tcGPSInfo as uint16,
-                        &[gps_offset],
-                    );
+                    exif_main
+                        .set_tag_u64_values(dng_core::dng_tags::tcGPSInfo as uint16, &[gps_offset]);
 
                     let exif_sink = dng_core::dng_memory_stream::DngMemoryStream::new();
                     let mut es = exif_sink.stream();
@@ -4692,8 +4716,8 @@ mod write_tiff_tests {
     use super::*;
 
     use dng_core::dng_simple_image::DngSimpleImage;
-    use dng_core::{DngURational, ImageRef};
     use dng_core::dng_types::dng_char4;
+    use dng_core::{DngURational, ImageRef};
 
     #[test]
     fn write_tiff_with_exif_round_trip() {
@@ -4756,12 +4780,12 @@ mod write_tiff_tests {
                     &mut stream,
                     &*image.read().unwrap(),
                     &TiffWriteOptions {
-                    photometric: dng_core::dng_tag_values::piRGB,
-                    compression: dng_core::dng_tag_values::ccUncompressed,
-                    icc_profile: None,
-                    software: Some("RustDNG test"),
-                    metadata: Some(&negative.metadata),
-                },
+                        photometric: dng_core::dng_tag_values::piRGB,
+                        compression: dng_core::dng_tag_values::ccUncompressed,
+                        icc_profile: None,
+                        software: Some("RustDNG test"),
+                        metadata: Some(&negative.metadata),
+                    },
                 )
                 .unwrap();
 

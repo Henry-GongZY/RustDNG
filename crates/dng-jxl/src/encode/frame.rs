@@ -206,12 +206,8 @@ pub fn write_toc(w: &mut BitWriter, sizes: &[u32]) {
     w.zero_pad_to_byte();
     for &size in sizes {
         // U32(U(10), 1024 + U(14), 17408 + U(22), 4211712 + U(30)).
-        write_u32_spec(
-            w,
-            [(0, 10), (1024, 14), (17408, 22), (4211712, 30)],
-            size,
-        )
-        .expect("section size out of range");
+        write_u32_spec(w, [(0, 10), (1024, 14), (17408, 22), (4211712, 30)], size)
+            .expect("section size out of range");
     }
     w.zero_pad_to_byte();
 }
@@ -319,7 +315,10 @@ mod vardct_header_tests {
             assert!(!frame.flags.patches());
             assert!(!frame.flags.splines());
             assert_eq!(frame.group_dim(), 256);
-            assert_eq!(frame.num_groups(), width.div_ceil(256) * height.div_ceil(256));
+            assert_eq!(
+                frame.num_groups(),
+                width.div_ceil(256) * height.div_ceil(256)
+            );
             assert_eq!(frame.passes.num_passes, 1);
             assert!(frame.is_last);
             assert!(!frame.have_crop);
@@ -378,5 +377,4 @@ mod vardct_header_tests {
         let mut bs = jxl_bitstream::Bitstream::new(&bytes);
         assert_eq!(bs.read_u64().expect("u64"), FLAG_SKIP_ADAPTIVE_LF_SMOOTHING);
     }
-
 }

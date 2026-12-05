@@ -22,7 +22,7 @@
 
 use crate::dng_errors::DngResult;
 use crate::dng_exceptions::eof_failure;
-use crate::dng_stream::{kDefaultBufferSize, DngStream, StreamIO, kDNGStreamInvalidOffset};
+use crate::dng_stream::{kDNGStreamInvalidOffset, kDefaultBufferSize, DngStream, StreamIO};
 use crate::dng_types::{uint32, uint64, uint8};
 use crate::dng_utils::max_uint64;
 use std::sync::Arc;
@@ -191,10 +191,12 @@ mod tests {
         // Small writes are buffered; force the underlying DoSetLength via a
         // flush (matching the C++ where the limit trips in DoSetLength).
         s.flush().unwrap();
-        assert!(s.put_zeros(1).is_err() || {
-            // The 1-byte write may stay in the buffer; flush to trip.
-            s.flush().is_err()
-        });
+        assert!(
+            s.put_zeros(1).is_err() || {
+                // The 1-byte write may stay in the buffer; flush to trip.
+                s.flush().is_err()
+            }
+        );
     }
 
     #[test]

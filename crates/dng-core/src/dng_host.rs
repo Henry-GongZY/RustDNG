@@ -89,7 +89,10 @@ impl DngHost {
     }
 
     /// `SetSniffer (sniffer)`.
-    pub fn set_sniffer(&mut self, sniffer: Option<Arc<dyn crate::dng_abort_sniffer::AbortSniffer>>) {
+    pub fn set_sniffer(
+        &mut self,
+        sniffer: Option<Arc<dyn crate::dng_abort_sniffer::AbortSniffer>>,
+    ) {
         self.sniffer = sniffer;
     }
 
@@ -337,8 +340,6 @@ impl DngHost {
     }
 }
 
-
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -397,10 +398,7 @@ mod tests {
         }
 
         host.set_sniffer(Some(Arc::new(Cancel)));
-        assert_eq!(
-            host.sniff_for_abort().unwrap_err(),
-            DngError::UserCancel
-        );
+        assert_eq!(host.sniff_for_abort().unwrap_err(), DngError::UserCancel);
 
         // Null sniffer never aborts.
         host.set_sniffer(Some(Arc::new(NullAbortSniffer)));

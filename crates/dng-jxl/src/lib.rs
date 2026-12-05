@@ -70,7 +70,14 @@ impl JxlImage {
             return Err(JxlError::Unsupported("dimensions too large for JXL".into()));
         }
         match (self.bits, self.channels) {
-            (8, 1) | (8, 3) | (8, 4) | (16, 1) | (16, 3) | (16, 4) | (32, 1) | (32, 3)
+            (8, 1)
+            | (8, 3)
+            | (8, 4)
+            | (16, 1)
+            | (16, 3)
+            | (16, 4)
+            | (32, 1)
+            | (32, 3)
             | (32, 4) => {}
             (bits, channels) => {
                 return Err(JxlError::Unsupported(format!(
@@ -95,7 +102,6 @@ impl JxlImage {
             .and_then(|n| n.checked_mul((self.bits / 8) as usize))
             .ok_or_else(|| JxlError::BadGeometry("dimensions overflow".into()))
     }
-
 }
 
 // ---------------------------------------------------------------------------
@@ -133,8 +139,6 @@ impl fmt::Display for JxlError {
 }
 
 impl std::error::Error for JxlError {}
-
-
 
 #[cfg(test)]
 mod tests;

@@ -22,8 +22,8 @@
 // typical uses are `DngStream<'static>` (owned backends); the
 // `DngStreamDoubleBuffered` view borrows its parent stream.
 
-use crate::dng_exceptions::{eof_failure, program_error};
 use crate::dng_errors::DngResult;
+use crate::dng_exceptions::{eof_failure, program_error};
 use crate::dng_rational::{DngSRational, DngURational};
 use crate::dng_tag_types::*;
 use crate::dng_types::{int16, int32, int64, int8, real32, real64, uint16, uint32, uint64, uint8};
@@ -247,7 +247,10 @@ impl<'a> DngStream<'a> {
 
     /// `AsMemoryBlock (allocator, numLeadingZeroBytes)` — the whole stream
     /// as a `DngMemoryBlock`.
-    pub fn as_memory_block_leading(&mut self, num_leading_zero_bytes: uint32) -> DngResult<crate::dng_memory::DngMemoryBlock> {
+    pub fn as_memory_block_leading(
+        &mut self,
+        num_leading_zero_bytes: uint32,
+    ) -> DngResult<crate::dng_memory::DngMemoryBlock> {
         self.flush()?;
 
         let len64 = self.length();
@@ -262,7 +265,10 @@ impl<'a> DngStream<'a> {
 
         if len > 0 {
             self.set_read_position(0)?;
-            self.get_into(&mut block.buffer_mut()[num_leading_zero_bytes as usize..], 0)?;
+            self.get_into(
+                &mut block.buffer_mut()[num_leading_zero_bytes as usize..],
+                0,
+            )?;
 
             if num_leading_zero_bytes > 0 {
                 block.buffer_mut()[..num_leading_zero_bytes as usize].fill(0);
@@ -353,7 +359,10 @@ impl<'a> DngStream<'a> {
                 }
 
                 let pos = self.position;
-                self.io.read(&mut data[offset_in_data..offset_in_data + count as usize], pos)?;
+                self.io.read(
+                    &mut data[offset_in_data..offset_in_data + count as usize],
+                    pos,
+                )?;
                 self.position += count as uint64;
                 return Ok(());
             }
@@ -479,8 +488,7 @@ impl<'a> DngStream<'a> {
                 let sub_count = (self.buffer_limit - self.position) as usize;
 
                 let dst = (self.position - self.buffer_start) as usize;
-                self.buffer[dst..dst + sub_count]
-                    .copy_from_slice(&data[..sub_count]);
+                self.buffer[dst..dst + sub_count].copy_from_slice(&data[..sub_count]);
 
                 count -= sub_count as uint32;
                 data = &data[sub_count..];
@@ -504,13 +512,13 @@ impl<'a> DngStream<'a> {
             // If write request will not fit in buffer, then write everything
             // except for the final unaligned part of the data.
             if count > aligned_size {
-                let aligned_count =
-                    ((self.position.wrapping_add(count as uint64) & block_mask)
-                        .wrapping_sub(self.position)) as uint32;
+                let aligned_count = ((self.position.wrapping_add(count as uint64) & block_mask)
+                    .wrapping_sub(self.position)) as uint32;
 
                 crate::dng_abort_sniffer::sniff_for_abort(self.sniffer.as_ref())?;
 
-                self.io.write(&data[..aligned_count as usize], self.position)?;
+                self.io
+                    .write(&data[..aligned_count as usize], self.position)?;
 
                 count -= aligned_count;
                 data = &data[aligned_count as usize..];
@@ -524,8 +532,7 @@ impl<'a> DngStream<'a> {
 
                 self.buffer_start = self.position;
                 self.buffer_end = end_position;
-                self.buffer_limit =
-                    (self.buffer_start + self.buffer_size as uint64) & block_mask;
+                self.buffer_limit = (self.buffer_start + self.buffer_size as uint64) & block_mask;
 
                 self.buffer[..count as usize].copy_from_slice(&data[..count as usize]);
             }
@@ -600,11 +607,7 @@ impl<'a> DngStream<'a> {
         let mut x = [0u8; 4];
         self.get_into(&mut x, 0)?;
         let v = uint32::from_ne_bytes([x[0], x[1], x[2], x[3]]);
-        Ok(if self.swap_bytes {
-            swap_bytes32(v)
-        } else {
-            v
-        })
+        Ok(if self.swap_bytes { swap_bytes32(v) } else { v })
     }
 
     /// `Get_uint32_LE ()` — no swap check (little-endian fast path in C++,
@@ -873,11 +876,7 @@ impl<'a> DngStream<'a> {
             ttSLong8 => self.get_int64(),
             ttLong8 | ttIFD8 => {
                 let x = self.get_int64()?;
-                Ok(if x < 0 {
-                    0x7FFF_FFFF_FFFF_FFFF
-                } else {
-                    x
-                })
+                Ok(if x < 0 { 0x7FFF_FFFF_FFFF_FFFF } else { x })
             }
             _ => Ok(self.tag_value_int32(tag_type)? as int64),
         }
@@ -1001,7 +1000,10 @@ impl<'a> DngStream<'a> {
     }
 
     /// `SetSniffer (sniffer)`.
-    pub fn set_sniffer(&mut self, sniffer: Option<Arc<dyn crate::dng_abort_sniffer::AbortSniffer>>) {
+    pub fn set_sniffer(
+        &mut self,
+        sniffer: Option<Arc<dyn crate::dng_abort_sniffer::AbortSniffer>>,
+    ) {
         self.sniffer = sniffer;
     }
 
@@ -1089,9 +1091,7 @@ impl StreamIO for StaticIO {
 /// view whose reads go through the parent stream.  The returned value is a
 /// genuine `DngStream` (with its own small buffer), so it can be passed
 /// anywhere a `dng_stream &` is expected, exactly like the C++ subclass.
-pub fn dng_stream_double_buffered<'p, 'q>(
-    parent: &'p mut DngStream<'q>,
-) -> DngStream<'p> {
+pub fn dng_stream_double_buffered<'p, 'q>(parent: &'p mut DngStream<'q>) -> DngStream<'p> {
     let offset = parent.offset_in_original_file();
     let big_endian = parent.big_endian();
     let length = parent.length();
@@ -1249,8 +1249,10 @@ impl<'s, 'a> DngStreamContiguousReadHint<'s, 'a> {
             count = (count + (offset & block_round) + block_round) & block_mask;
 
             // Limit to maximum buffer size.
-            let mut new_buffer_size =
-                min_uint64(crate::dng_globals::get_dng_max_stream_buffer_size() as uint64, count);
+            let mut new_buffer_size = min_uint64(
+                crate::dng_globals::get_dng_max_stream_buffer_size() as uint64,
+                count,
+            );
 
             // Adjust to make an exact number of buffers fit.
             let num_buffers = count.div_ceil(new_buffer_size);
@@ -1395,8 +1397,14 @@ mod tests {
         assert_eq!(s.get_uint8().unwrap(), 1);
         s.set_read_position(4).unwrap_err();
         s.set_read_position(3).unwrap();
-        assert!(matches!(s.get_uint8(), Err(crate::dng_errors::DngError::EndOfFile)));
-        assert!(matches!(s.get_uint32(), Err(crate::dng_errors::DngError::EndOfFile)));
+        assert!(matches!(
+            s.get_uint8(),
+            Err(crate::dng_errors::DngError::EndOfFile)
+        ));
+        assert!(matches!(
+            s.get_uint32(),
+            Err(crate::dng_errors::DngError::EndOfFile)
+        ));
     }
 
     #[test]

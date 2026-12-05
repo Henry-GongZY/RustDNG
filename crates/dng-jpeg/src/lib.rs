@@ -117,10 +117,14 @@ impl JpegImage {
         photometric: Photometric,
     ) -> Result<Self, JpegError> {
         if bits != 8 {
-            return Err(JpegError::Unsupported(format!("bits={bits} (only 8 supported)")));
+            return Err(JpegError::Unsupported(format!(
+                "bits={bits} (only 8 supported)"
+            )));
         }
         if components != 1 && components != 3 {
-            return Err(JpegError::Unsupported(format!("components={components} (only 1 or 3)")));
+            return Err(JpegError::Unsupported(format!(
+                "components={components} (only 1 or 3)"
+            )));
         }
         let expected = (width as usize)
             .checked_mul(height as usize)
@@ -333,9 +337,7 @@ pub struct JpegDecoded {
 pub fn decode_jpeg(bytes: &[u8]) -> Result<JpegDecoded, JpegError> {
     let mut decoder = zune_jpeg::JpegDecoder::new(bytes);
     // First pass: decode headers to learn the source colorspace.
-    decoder
-        .decode_headers()
-        .map_err(JpegError::from)?;
+    decoder.decode_headers().map_err(JpegError::from)?;
     let info = decoder
         .info()
         .ok_or_else(|| JpegError::BadFormat("no image info in stream".into()))?;
@@ -353,12 +355,10 @@ pub fn decode_jpeg(bytes: &[u8]) -> Result<JpegDecoded, JpegError> {
         }
     };
 
-    let options = zune_core::options::DecoderOptions::default()
-        .jpeg_set_out_colorspace(target_colors);
+    let options =
+        zune_core::options::DecoderOptions::default().jpeg_set_out_colorspace(target_colors);
     let mut decoder = zune_jpeg::JpegDecoder::new_with_options(bytes, options);
-    decoder
-        .decode_headers()
-        .map_err(JpegError::from)?;
+    decoder.decode_headers().map_err(JpegError::from)?;
 
     let icc_profile = decoder.icc_profile();
 
@@ -442,7 +442,9 @@ fn scan_sof(bytes: &[u8]) -> Result<Option<(u8, u32, u32, u32)>, JpegError> {
         }
 
         if j + 2 >= bytes.len() {
-            return Err(JpegError::EndOfFile("stream ends inside segment length".into()));
+            return Err(JpegError::EndOfFile(
+                "stream ends inside segment length".into(),
+            ));
         }
         let seg_len = u16::from_be_bytes([bytes[j + 1], bytes[j + 2]]) as usize;
         if seg_len < 2 {
@@ -450,7 +452,9 @@ fn scan_sof(bytes: &[u8]) -> Result<Option<(u8, u32, u32, u32)>, JpegError> {
         }
         let seg_end = j + 1 + seg_len; // length includes the 2 length bytes
         if seg_end > bytes.len() {
-            return Err(JpegError::EndOfFile("segment extends past end of stream".into()));
+            return Err(JpegError::EndOfFile(
+                "segment extends past end of stream".into(),
+            ));
         }
 
         // SOF0..SOF15 excluding DHT/JPG/DAC (0xC4, 0xC8, 0xCC).
@@ -501,7 +505,11 @@ mod tests {
                 data[px * comps as usize + c] = fill[c];
             }
         }
-        let photometric = if comps == 1 { Photometric::Gray } else { Photometric::RGB };
+        let photometric = if comps == 1 {
+            Photometric::Gray
+        } else {
+            Photometric::RGB
+        };
         let img = JpegImage {
             width,
             height,
@@ -527,7 +535,11 @@ mod tests {
                 }
             }
         }
-        let photometric = if comps == 1 { Photometric::Gray } else { Photometric::RGB };
+        let photometric = if comps == 1 {
+            Photometric::Gray
+        } else {
+            Photometric::RGB
+        };
         let img = JpegImage {
             width,
             height,
@@ -544,9 +556,15 @@ mod tests {
         let (img, orig) = solid(64, 48, 3, [200, 30, 10]);
         let enc = encode_jpeg(&img, &JpegEncodeOptions::default()).unwrap();
         let dec = decode_jpeg(&enc).unwrap();
-        assert_eq!((dec.width, dec.height, dec.components, dec.bits), (64, 48, 3, 8));
+        assert_eq!(
+            (dec.width, dec.height, dec.components, dec.bits),
+            (64, 48, 3, 8)
+        );
         // Solid color should survive JPEG nearly perfectly.
-        assert!(psnr(&dec.data, &orig) > 40.0, "PSNR too low for solid color");
+        assert!(
+            psnr(&dec.data, &orig) > 40.0,
+            "PSNR too low for solid color"
+        );
     }
 
     #[test]
@@ -645,10 +663,7 @@ mod tests {
         // JFIF APP0: FF E0, len 16, "JFIF\0", version(2), units(1), xd(2), yd(2)
         let mut found = false;
         for i in 0..enc.len().saturating_sub(20) {
-            if enc[i] == 0xFF
-                && enc[i + 1] == 0xE0
-                && &enc[i + 4..i + 9] == b"JFIF\0"
-            {
+            if enc[i] == 0xFF && enc[i + 1] == 0xE0 && &enc[i + 4..i + 9] == b"JFIF\0" {
                 let xd = u16::from_be_bytes([enc[i + 12], enc[i + 13]]);
                 let yd = u16::from_be_bytes([enc[i + 14], enc[i + 15]]);
                 assert_eq!(xd, 300);
@@ -726,7 +741,10 @@ mod tests {
         // Truncate within the header/scan region: must error.
         for cut in [enc.len() / 10, enc.len() / 4, enc.len() / 2] {
             let r = decode_jpeg(&enc[..cut]);
-            assert!(r.is_err(), "decode of truncated stream should fail (cut={cut})");
+            assert!(
+                r.is_err(),
+                "decode of truncated stream should fail (cut={cut})"
+            );
         }
 
         // PORT-NOTE: deep truncations (only the tail of the entropy-coded

@@ -24,16 +24,16 @@
 //     buffers (identical results; see PORTING_NOTES.md).  `DngSimpleImage`
 //     additionally exposes direct plane slices for zero-copy hot paths.
 
-use crate::dng_exceptions::{not_yet_implemented, program_error};
 use crate::dng_errors::DngResult;
+use crate::dng_exceptions::{not_yet_implemented, program_error};
 use crate::dng_orientation::DngOrientation;
 use crate::dng_pixel_buffer::DngPixelBuffer;
 use crate::dng_point::{DngPoint, DngPointReal64};
 use crate::dng_rect::{DngRect, DngRectReal64};
 use crate::dng_tag_types::*;
+use crate::dng_tile_iterator::DngTileIterator;
 use crate::dng_types::{int32, real32, real64, uint32, uint8};
 use crate::dng_utils::{max_int32, min_int32};
-use crate::dng_tile_iterator::DngTileIterator;
 use std::sync::{Arc, RwLock};
 
 /// How to handle requests to get image areas outside the image bounds
@@ -253,7 +253,6 @@ pub trait DngImage: Send + Sync {
     }
 }
 
-
 // ---------------------------------------------------------------------------
 // Default-implementation helpers (free functions taking &dyn DngImage so the
 // trait stays object-safe).
@@ -386,9 +385,12 @@ pub fn image_set_constant<I: DngImage + ?Sized>(
 }
 
 fn min_uint32_b(a: uint32, b: uint32) -> uint32 {
-    if a <= b { a } else { b }
+    if a <= b {
+        a
+    } else {
+        b
+    }
 }
-
 
 /// `dng_image::Get` default: overlap copy + edge padding (exact C++ port).
 pub fn image_get<I: DngImage + ?Sized>(
@@ -398,218 +400,225 @@ pub fn image_get<I: DngImage + ?Sized>(
     repeat_v: uint32,
     repeat_h: uint32,
 ) -> DngResult<()> {
-        let f_bounds = image.bounds();
+    let f_bounds = image.bounds();
 
-        // Find the overlap with the image bounds.
-        let overlap = buffer.area.and_(f_bounds);
+    // Find the overlap with the image bounds.
+    let overlap = buffer.area.and_(f_bounds);
 
-        // Move the overlapping pixels.
-        if overlap.not_empty() {
-            let mut temp = DngPixelBuffer::with_planar_config(
-                overlap,
-                buffer.plane,
-                buffer.planes,
-                buffer.pixel_type,
-                crate::dng_tag_values::pcInterleaved,
-                DngPixelBuffer::allocate_data(overlap, buffer.planes, buffer.pixel_type)?,
-            )?;
+    // Move the overlapping pixels.
+    if overlap.not_empty() {
+        let mut temp = DngPixelBuffer::with_planar_config(
+            overlap,
+            buffer.plane,
+            buffer.planes,
+            buffer.pixel_type,
+            crate::dng_tag_values::pcInterleaved,
+            DngPixelBuffer::allocate_data(overlap, buffer.planes, buffer.pixel_type)?,
+        )?;
 
-            image.do_get(&mut temp)?;
+        image.do_get(&mut temp)?;
 
-            buffer.copy_area(&temp, overlap, buffer.plane, buffer.plane, buffer.planes)?;
-        }
-
-        // Throw if unsupported edge wrap options are found.
-        if edge_option == EdgeWrapVertical || edge_option == EdgeWrapAll {
-            return Err(not_yet_implemented()); // "Unsupported edge option"
-        }
-
-        // See if we need to pad the edge values.
-        if edge_option != EdgeNone && overlap != buffer.area {
-            let mut area_t = buffer.area;
-            let mut area_l = buffer.area;
-            let mut area_b = buffer.area;
-            let mut area_r = buffer.area;
-
-            area_t.b = min_int32(area_t.b, f_bounds.t);
-            area_l.r = min_int32(area_l.r, f_bounds.l);
-            area_b.t = max_int32(area_b.t, f_bounds.b);
-            area_r.l = max_int32(area_r.l, f_bounds.r);
-
-            let mut area_h = buffer.area;
-            let mut area_v = buffer.area;
-
-            area_h.l = max_int32(area_h.l, f_bounds.l);
-            area_h.r = min_int32(area_h.r, f_bounds.r);
-            area_v.t = max_int32(area_v.t, f_bounds.t);
-            area_v.b = min_int32(area_v.b, f_bounds.b);
-
-            // Top left.
-            let area_tl = area_t.and_(area_l);
-            if area_tl.not_empty() {
-                if edge_option == EdgeWrapHorizontal {
-                    wrap_corner_horizontal(image, buffer, area_tl, repeat_v, true, true)?;
-                } else {
-                    image_get_edge(image, 
-                        buffer,
-                        edge_option,
-                        DngRect::from_corners(
-                            f_bounds.t,
-                            f_bounds.l,
-                            f_bounds.t + repeat_v as int32,
-                            f_bounds.l + repeat_h as int32,
-                        ),
-                        area_tl,
-                    )?;
-                }
-            }
-
-            // Top middle.
-            let area_tm = area_t.and_(area_h);
-            if area_tm.not_empty() {
-                let tmp_edge_option = if edge_option == EdgeWrapHorizontal {
-                    EdgeRepeat
-                } else {
-                    edge_option
-                };
-                image_get_edge(image, 
-                    buffer,
-                    tmp_edge_option,
-                    DngRect::from_corners(
-                        f_bounds.t,
-                        area_tm.l,
-                        f_bounds.t + repeat_v as int32,
-                        area_tm.r,
-                    ),
-                    area_tm,
-                )?;
-            }
-
-            // Top right.
-            let area_tr = area_t.and_(area_r);
-            if area_tr.not_empty() {
-                if edge_option == EdgeWrapHorizontal {
-                    wrap_corner_horizontal(image, buffer, area_tr, repeat_v, true, false)?;
-                } else {
-                    image_get_edge(image, 
-                        buffer,
-                        edge_option,
-                        DngRect::from_corners(
-                            f_bounds.t,
-                            f_bounds.r - repeat_h as int32,
-                            f_bounds.t + repeat_v as int32,
-                            f_bounds.r,
-                        ),
-                        area_tr,
-                    )?;
-                }
-            }
-
-            // Left middle.
-            let area_lm = area_l.and_(area_v);
-            if area_lm.not_empty() {
-                if edge_option == EdgeWrapHorizontal {
-                    wrap_left(image, buffer, area_lm, area_lm.t, area_lm.b)?;
-                } else {
-                    image_get_edge(image, 
-                        buffer,
-                        edge_option,
-                        DngRect::from_corners(
-                            area_lm.t,
-                            f_bounds.l,
-                            area_lm.b,
-                            f_bounds.l + repeat_h as int32,
-                        ),
-                        area_lm,
-                    )?;
-                }
-            }
-
-            // Right middle.
-            let area_rm = area_r.and_(area_v);
-            if area_rm.not_empty() {
-                if edge_option == EdgeWrapHorizontal {
-                    wrap_right(image, buffer, area_rm, area_rm.t, area_rm.b)?;
-                } else {
-                    image_get_edge(image, 
-                        buffer,
-                        edge_option,
-                        DngRect::from_corners(
-                            area_rm.t,
-                            f_bounds.r - repeat_h as int32,
-                            area_rm.b,
-                            f_bounds.r,
-                        ),
-                        area_rm,
-                    )?;
-                }
-            }
-
-            // Bottom left.
-            let area_bl = area_b.and_(area_l);
-            if area_bl.not_empty() {
-                if edge_option == EdgeWrapHorizontal {
-                    wrap_corner_horizontal(image, buffer, area_bl, repeat_v, false, true)?;
-                } else {
-                    image_get_edge(image, 
-                        buffer,
-                        edge_option,
-                        DngRect::from_corners(
-                            f_bounds.b - repeat_v as int32,
-                            f_bounds.l,
-                            f_bounds.b,
-                            f_bounds.l + repeat_h as int32,
-                        ),
-                        area_bl,
-                    )?;
-                }
-            }
-
-            // Bottom middle.
-            let area_bm = area_b.and_(area_h);
-            if area_bm.not_empty() {
-                let tmp_edge_option = if edge_option == EdgeWrapHorizontal {
-                    EdgeRepeat
-                } else {
-                    edge_option
-                };
-                image_get_edge(image, 
-                    buffer,
-                    tmp_edge_option,
-                    DngRect::from_corners(
-                        f_bounds.b - repeat_v as int32,
-                        area_bm.l,
-                        f_bounds.b,
-                        area_bm.r,
-                    ),
-                    area_bm,
-                )?;
-            }
-
-            // Bottom right.
-            let area_br = area_b.and_(area_r);
-            if area_br.not_empty() {
-                if edge_option == EdgeWrapHorizontal {
-                    wrap_corner_horizontal(image, buffer, area_br, repeat_v, false, false)?;
-                } else {
-                    image_get_edge(image, 
-                        buffer,
-                        edge_option,
-                        DngRect::from_corners(
-                            f_bounds.b - repeat_v as int32,
-                            f_bounds.r - repeat_h as int32,
-                            f_bounds.b,
-                            f_bounds.r,
-                        ),
-                        area_br,
-                    )?;
-                }
-            }
-        }
-
-        Ok(())
+        buffer.copy_area(&temp, overlap, buffer.plane, buffer.plane, buffer.planes)?;
     }
 
+    // Throw if unsupported edge wrap options are found.
+    if edge_option == EdgeWrapVertical || edge_option == EdgeWrapAll {
+        return Err(not_yet_implemented()); // "Unsupported edge option"
+    }
+
+    // See if we need to pad the edge values.
+    if edge_option != EdgeNone && overlap != buffer.area {
+        let mut area_t = buffer.area;
+        let mut area_l = buffer.area;
+        let mut area_b = buffer.area;
+        let mut area_r = buffer.area;
+
+        area_t.b = min_int32(area_t.b, f_bounds.t);
+        area_l.r = min_int32(area_l.r, f_bounds.l);
+        area_b.t = max_int32(area_b.t, f_bounds.b);
+        area_r.l = max_int32(area_r.l, f_bounds.r);
+
+        let mut area_h = buffer.area;
+        let mut area_v = buffer.area;
+
+        area_h.l = max_int32(area_h.l, f_bounds.l);
+        area_h.r = min_int32(area_h.r, f_bounds.r);
+        area_v.t = max_int32(area_v.t, f_bounds.t);
+        area_v.b = min_int32(area_v.b, f_bounds.b);
+
+        // Top left.
+        let area_tl = area_t.and_(area_l);
+        if area_tl.not_empty() {
+            if edge_option == EdgeWrapHorizontal {
+                wrap_corner_horizontal(image, buffer, area_tl, repeat_v, true, true)?;
+            } else {
+                image_get_edge(
+                    image,
+                    buffer,
+                    edge_option,
+                    DngRect::from_corners(
+                        f_bounds.t,
+                        f_bounds.l,
+                        f_bounds.t + repeat_v as int32,
+                        f_bounds.l + repeat_h as int32,
+                    ),
+                    area_tl,
+                )?;
+            }
+        }
+
+        // Top middle.
+        let area_tm = area_t.and_(area_h);
+        if area_tm.not_empty() {
+            let tmp_edge_option = if edge_option == EdgeWrapHorizontal {
+                EdgeRepeat
+            } else {
+                edge_option
+            };
+            image_get_edge(
+                image,
+                buffer,
+                tmp_edge_option,
+                DngRect::from_corners(
+                    f_bounds.t,
+                    area_tm.l,
+                    f_bounds.t + repeat_v as int32,
+                    area_tm.r,
+                ),
+                area_tm,
+            )?;
+        }
+
+        // Top right.
+        let area_tr = area_t.and_(area_r);
+        if area_tr.not_empty() {
+            if edge_option == EdgeWrapHorizontal {
+                wrap_corner_horizontal(image, buffer, area_tr, repeat_v, true, false)?;
+            } else {
+                image_get_edge(
+                    image,
+                    buffer,
+                    edge_option,
+                    DngRect::from_corners(
+                        f_bounds.t,
+                        f_bounds.r - repeat_h as int32,
+                        f_bounds.t + repeat_v as int32,
+                        f_bounds.r,
+                    ),
+                    area_tr,
+                )?;
+            }
+        }
+
+        // Left middle.
+        let area_lm = area_l.and_(area_v);
+        if area_lm.not_empty() {
+            if edge_option == EdgeWrapHorizontal {
+                wrap_left(image, buffer, area_lm, area_lm.t, area_lm.b)?;
+            } else {
+                image_get_edge(
+                    image,
+                    buffer,
+                    edge_option,
+                    DngRect::from_corners(
+                        area_lm.t,
+                        f_bounds.l,
+                        area_lm.b,
+                        f_bounds.l + repeat_h as int32,
+                    ),
+                    area_lm,
+                )?;
+            }
+        }
+
+        // Right middle.
+        let area_rm = area_r.and_(area_v);
+        if area_rm.not_empty() {
+            if edge_option == EdgeWrapHorizontal {
+                wrap_right(image, buffer, area_rm, area_rm.t, area_rm.b)?;
+            } else {
+                image_get_edge(
+                    image,
+                    buffer,
+                    edge_option,
+                    DngRect::from_corners(
+                        area_rm.t,
+                        f_bounds.r - repeat_h as int32,
+                        area_rm.b,
+                        f_bounds.r,
+                    ),
+                    area_rm,
+                )?;
+            }
+        }
+
+        // Bottom left.
+        let area_bl = area_b.and_(area_l);
+        if area_bl.not_empty() {
+            if edge_option == EdgeWrapHorizontal {
+                wrap_corner_horizontal(image, buffer, area_bl, repeat_v, false, true)?;
+            } else {
+                image_get_edge(
+                    image,
+                    buffer,
+                    edge_option,
+                    DngRect::from_corners(
+                        f_bounds.b - repeat_v as int32,
+                        f_bounds.l,
+                        f_bounds.b,
+                        f_bounds.l + repeat_h as int32,
+                    ),
+                    area_bl,
+                )?;
+            }
+        }
+
+        // Bottom middle.
+        let area_bm = area_b.and_(area_h);
+        if area_bm.not_empty() {
+            let tmp_edge_option = if edge_option == EdgeWrapHorizontal {
+                EdgeRepeat
+            } else {
+                edge_option
+            };
+            image_get_edge(
+                image,
+                buffer,
+                tmp_edge_option,
+                DngRect::from_corners(
+                    f_bounds.b - repeat_v as int32,
+                    area_bm.l,
+                    f_bounds.b,
+                    area_bm.r,
+                ),
+                area_bm,
+            )?;
+        }
+
+        // Bottom right.
+        let area_br = area_b.and_(area_r);
+        if area_br.not_empty() {
+            if edge_option == EdgeWrapHorizontal {
+                wrap_corner_horizontal(image, buffer, area_br, repeat_v, false, false)?;
+            } else {
+                image_get_edge(
+                    image,
+                    buffer,
+                    edge_option,
+                    DngRect::from_corners(
+                        f_bounds.b - repeat_v as int32,
+                        f_bounds.r - repeat_h as int32,
+                        f_bounds.b,
+                        f_bounds.r,
+                    ),
+                    area_br,
+                )?;
+            }
+        }
+    }
+
+    Ok(())
+}
 
 /// `dng_image::GetEdge` default.
 pub fn image_get_edge<I: DngImage + ?Sized>(
@@ -619,36 +628,35 @@ pub fn image_get_edge<I: DngImage + ?Sized>(
     src_area: DngRect,
     dst_area: DngRect,
 ) -> DngResult<()> {
-        match edge_option {
-            EdgeZero => buffer.set_zero(dst_area, buffer.plane, buffer.planes),
+    match edge_option {
+        EdgeZero => buffer.set_zero(dst_area, buffer.plane, buffer.planes),
 
-            EdgeRepeat => image.get_repeat(buffer, src_area, dst_area),
+        EdgeRepeat => image.get_repeat(buffer, src_area, dst_area),
 
-            EdgeRepeatZeroLast => {
-                if buffer.planes > 1 {
-                    let mut buffer1 = buffer.clone();
-                    buffer1.planes -= 1;
-                    image_get_edge(image, &mut buffer1, EdgeRepeat, src_area, dst_area)?;
-                }
-
-                let mut buffer2 = buffer.clone();
-                buffer2.plane = buffer.planes - 1;
-                buffer2.planes = 1;
-
-                image_get_edge(image, &mut buffer2, EdgeZero, src_area, dst_area)?;
-
-                // Copy buffer2's plane back into buffer (buffer2 was a copy).
-                let area = buffer2.area;
-                let plane = buffer2.plane;
-                buffer.copy_area(&buffer2, area, plane, plane, 1)?;
-
-                Ok(())
+        EdgeRepeatZeroLast => {
+            if buffer.planes > 1 {
+                let mut buffer1 = buffer.clone();
+                buffer1.planes -= 1;
+                image_get_edge(image, &mut buffer1, EdgeRepeat, src_area, dst_area)?;
             }
 
-            _ => Err(program_error()),
-        }
-    }
+            let mut buffer2 = buffer.clone();
+            buffer2.plane = buffer.planes - 1;
+            buffer2.planes = 1;
 
+            image_get_edge(image, &mut buffer2, EdgeZero, src_area, dst_area)?;
+
+            // Copy buffer2's plane back into buffer (buffer2 was a copy).
+            let area = buffer2.area;
+            let plane = buffer2.plane;
+            buffer.copy_area(&buffer2, area, plane, plane, 1)?;
+
+            Ok(())
+        }
+
+        _ => Err(program_error()),
+    }
+}
 
 /// `dng_image::GetRepeat` default.
 pub fn image_get_repeat<I: DngImage + ?Sized>(
@@ -657,88 +665,86 @@ pub fn image_get_repeat<I: DngImage + ?Sized>(
     src_area: DngRect,
     dst_area: DngRect,
 ) -> DngResult<()> {
-        // If we already have the entire srcArea in the buffer, just repeat it.
-        if buffer.area.and_(src_area) == src_area {
-            return buffer.repeat_area(src_area, dst_area);
-        }
-
-        // Else we first need to get the srcArea into the buffer area.
-
-        // Find repeating pattern size.
-        let repeat = src_area.size();
-
-        // Find pattern phase at top-left corner of destination area.
-        let phase = DngPixelBuffer::repeat_phase(src_area, dst_area);
-
-        // Find new source area at top-left of dstArea.
-        let shift = dst_area.tl().sub(src_area.tl());
-        let new_area = src_area.add_offset(shift);
-
-        // Find quadrant split coordinates.
-        let split_v = new_area.t + repeat.v - phase.v;
-        let split_h = new_area.l + repeat.h - phase.h;
-
-        let plane = buffer.plane;
-        let planes = buffer.planes;
-        let pixel_type = buffer.pixel_type;
-
-        // Quadrant helper: fill the dst quadrant from the image at the
-        // phase-shifted source position.
-        macro_rules! fill_quadrant {
-            ($q:expr, $pv:expr, $ph:expr) => {{
-                let dst_q: DngRect = $q.and_(dst_area);
-                if dst_q.not_empty() {
-                    let off = DngPoint::new($pv, $ph)
-                        .add(src_area.tl().sub(dst_area.tl()));
-                    let src_rect = dst_q.add_offset(off);
-
-                    let mut temp = DngPixelBuffer::with_planar_config(
-                        src_rect,
-                        plane,
-                        planes,
-                        pixel_type,
-                        crate::dng_tag_values::pcInterleaved,
-                        DngPixelBuffer::allocate_data(src_rect, planes, pixel_type)?,
-                    )?;
-                    image.do_get(&mut temp)?;
-
-                    buffer.copy_area_shifted(&temp, src_rect, dst_q, plane, plane, planes)?;
-                }
-            }};
-        }
-
-        // Top-left quadrant.
-        fill_quadrant!(
-            DngRect::from_corners(new_area.t, new_area.l, split_v, split_h),
-            phase.v,
-            phase.h
-        );
-
-        // Top-right quadrant.
-        fill_quadrant!(
-            DngRect::from_corners(new_area.t, split_h, split_v, new_area.r),
-            phase.v,
-            -phase.h
-        );
-
-        // Bottom-left quadrant.
-        fill_quadrant!(
-            DngRect::from_corners(split_v, new_area.l, new_area.b, split_h),
-            -phase.v,
-            phase.h
-        );
-
-        // Bottom-right quadrant.
-        fill_quadrant!(
-            DngRect::from_corners(split_v, split_h, new_area.b, new_area.r),
-            -phase.v,
-            -phase.h
-        );
-
-        // Replicate this new source area.
-        buffer.repeat_area(new_area, dst_area)
+    // If we already have the entire srcArea in the buffer, just repeat it.
+    if buffer.area.and_(src_area) == src_area {
+        return buffer.repeat_area(src_area, dst_area);
     }
 
+    // Else we first need to get the srcArea into the buffer area.
+
+    // Find repeating pattern size.
+    let repeat = src_area.size();
+
+    // Find pattern phase at top-left corner of destination area.
+    let phase = DngPixelBuffer::repeat_phase(src_area, dst_area);
+
+    // Find new source area at top-left of dstArea.
+    let shift = dst_area.tl().sub(src_area.tl());
+    let new_area = src_area.add_offset(shift);
+
+    // Find quadrant split coordinates.
+    let split_v = new_area.t + repeat.v - phase.v;
+    let split_h = new_area.l + repeat.h - phase.h;
+
+    let plane = buffer.plane;
+    let planes = buffer.planes;
+    let pixel_type = buffer.pixel_type;
+
+    // Quadrant helper: fill the dst quadrant from the image at the
+    // phase-shifted source position.
+    macro_rules! fill_quadrant {
+        ($q:expr, $pv:expr, $ph:expr) => {{
+            let dst_q: DngRect = $q.and_(dst_area);
+            if dst_q.not_empty() {
+                let off = DngPoint::new($pv, $ph).add(src_area.tl().sub(dst_area.tl()));
+                let src_rect = dst_q.add_offset(off);
+
+                let mut temp = DngPixelBuffer::with_planar_config(
+                    src_rect,
+                    plane,
+                    planes,
+                    pixel_type,
+                    crate::dng_tag_values::pcInterleaved,
+                    DngPixelBuffer::allocate_data(src_rect, planes, pixel_type)?,
+                )?;
+                image.do_get(&mut temp)?;
+
+                buffer.copy_area_shifted(&temp, src_rect, dst_q, plane, plane, planes)?;
+            }
+        }};
+    }
+
+    // Top-left quadrant.
+    fill_quadrant!(
+        DngRect::from_corners(new_area.t, new_area.l, split_v, split_h),
+        phase.v,
+        phase.h
+    );
+
+    // Top-right quadrant.
+    fill_quadrant!(
+        DngRect::from_corners(new_area.t, split_h, split_v, new_area.r),
+        phase.v,
+        -phase.h
+    );
+
+    // Bottom-left quadrant.
+    fill_quadrant!(
+        DngRect::from_corners(split_v, new_area.l, new_area.b, split_h),
+        -phase.v,
+        phase.h
+    );
+
+    // Bottom-right quadrant.
+    fill_quadrant!(
+        DngRect::from_corners(split_v, split_h, new_area.b, new_area.r),
+        -phase.v,
+        -phase.h
+    );
+
+    // Replicate this new source area.
+    buffer.repeat_area(new_area, dst_area)
+}
 
 // ---------------------------------------------------------------------------
 // Wrap helpers (dng_image.cpp statics).
@@ -770,15 +776,12 @@ fn wrap_left<I: DngImage + ?Sized>(
 
         dst_left -= pixel_count;
 
-        let src_area = DngRect::from_corners(src_top, src_right - pixel_count, src_bottom, src_right);
+        let src_area =
+            DngRect::from_corners(src_top, src_right - pixel_count, src_bottom, src_right);
 
         // Fill the destination columns [dst_left, dst_left + pixel_count).
-        let dst_rect = DngRect::from_corners(
-            dst_area.t,
-            dst_left,
-            dst_area.b,
-            dst_left + pixel_count,
-        );
+        let dst_rect =
+            DngRect::from_corners(dst_area.t, dst_left, dst_area.b, dst_left + pixel_count);
 
         let pixel_type = buffer.pixel_type;
         let mut temp = DngPixelBuffer::with_planar_config(
@@ -827,12 +830,8 @@ fn wrap_right<I: DngImage + ?Sized>(
 
         let src_area = DngRect::from_corners(src_top, src_left, src_bottom, src_left + pixel_count);
 
-        let dst_rect = DngRect::from_corners(
-            dst_area.t,
-            dst_left,
-            dst_area.b,
-            dst_left + pixel_count,
-        );
+        let dst_rect =
+            DngRect::from_corners(dst_area.t, dst_left, dst_area.b, dst_left + pixel_count);
 
         let pixel_type = buffer.pixel_type;
         let mut temp = DngPixelBuffer::with_planar_config(
@@ -1089,9 +1088,7 @@ mod tests {
         )
         .unwrap();
 
-        image
-            .get(&mut buffer, EdgeRepeat, 1, 1)
-            .unwrap();
+        image.get(&mut buffer, EdgeRepeat, 1, 1).unwrap();
 
         // Corners must replicate the edge pixels of the pattern.
         assert_eq!(buffer.const_pixel_u8(-1, -1, 0).unwrap(), 1);

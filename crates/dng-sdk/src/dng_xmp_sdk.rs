@@ -143,7 +143,9 @@ impl DngXmpSdk {
 
     /// `GetArrayItem (ns, path, options, index)` (1-based like the toolkit).
     pub fn get_array_item(&self, ns: &str, path: &str, index: usize) -> Option<String> {
-        self.meta.as_ref().and_then(|m| m.get_array_item(ns, path, index))
+        self.meta
+            .as_ref()
+            .and_then(|m| m.get_array_item(ns, path, index))
     }
 
     /// `SetArrayItem (ns, path, options, index, value)`.

@@ -17,12 +17,12 @@ use crate::dng_exceptions::{bad_format, memory_full};
 use crate::dng_pixel_buffer::{DngPixelBuffer, PixelData};
 use crate::dng_point::DngPoint;
 use crate::dng_rect::DngRect;
+use crate::dng_safe_arithmetic::{
+    convert_uint32_to_int32, round_up_uint32_to_multiple, safe_int32_add, safe_int32_sub,
+    safe_uint32_mult2,
+};
 use crate::dng_types::{int16, int32, real32, real64, uint16, uint32};
 use crate::dng_utils::{max_real64, min_real64, round_int32_f64};
-use crate::dng_safe_arithmetic::{
-    round_up_uint32_to_multiple, safe_int32_add, safe_int32_sub, safe_uint32_mult2,
-    convert_uint32_to_int32,
-};
 
 /// Port of `dng_resample_function` (abstract).
 pub trait DngResampleFunction: Send + Sync {
@@ -353,9 +353,9 @@ impl DngResampleWeights2d {
                     let mut t16: int32 = 0;
 
                     for j in 0..width_sqr as usize {
-                        self.weights16[w16_base + j] = round_int32_f64(
-                            self.weights32[w32_base + j] as real64 * 16384.0,
-                        ) as int16;
+                        self.weights16[w16_base + j] =
+                            round_int32_f64(self.weights32[w32_base + j] as real64 * 16384.0)
+                                as int16;
                         t16 += self.weights16[w16_base + j] as int32;
                     }
 
@@ -453,7 +453,8 @@ impl DngResampleTask {
         src_bounds: DngRect,
         dst_bounds: DngRect,
     ) -> DngResult<Self> {
-        let mut filter = DngFilterTaskBase::new("dng_resample_task", src_image.clone(), dst_image.clone());
+        let mut filter =
+            DngFilterTaskBase::new("dng_resample_task", src_image.clone(), dst_image.clone());
 
         let (src_pixel_size, src_pixel_range, dst_pixel_size, dst_pixel_range) = {
             let src = src_image.read().unwrap();
@@ -516,12 +517,18 @@ impl DngResampleTask {
         src_area.l = safe_int32_add(self.col_coords.pixel(dst_area.l), offset_h)?;
 
         src_area.b = safe_int32_add(
-            safe_int32_add(self.row_coords.pixel(safe_int32_sub(dst_area.b, 1)?), offset_v)?,
+            safe_int32_add(
+                self.row_coords.pixel(safe_int32_sub(dst_area.b, 1)?),
+                offset_v,
+            )?,
             width_v,
         )?;
 
         src_area.r = safe_int32_add(
-            safe_int32_add(self.col_coords.pixel(safe_int32_sub(dst_area.r, 1)?), offset_h)?,
+            safe_int32_add(
+                self.col_coords.pixel(safe_int32_sub(dst_area.r, 1)?),
+                offset_h,
+            )?,
             width_h,
         )?;
 
@@ -534,7 +541,9 @@ impl DngResampleTask {
         self.src_area(dst_area)
     }
 
-    pub fn src_image_handle(&self) -> std::sync::Arc<std::sync::RwLock<dyn crate::dng_image::DngImage>> {
+    pub fn src_image_handle(
+        &self,
+    ) -> std::sync::Arc<std::sync::RwLock<dyn crate::dng_image::DngImage>> {
         self.filter.src_image.clone()
     }
 }
@@ -572,8 +581,10 @@ impl DngAreaTask for DngResampleTask {
         )?;
 
         // Compute resampling kernels.
-        self.weights_v.initialize(self.row_scale, DngResampleBicubic::get())?;
-        self.weights_h.initialize(self.col_scale, DngResampleBicubic::get())?;
+        self.weights_v
+            .initialize(self.row_scale, DngResampleBicubic::get())?;
+        self.weights_h
+            .initialize(self.col_scale, DngResampleBicubic::get())?;
 
         // Find upper bound on source tile.
         self.src_tile_size.v = round_int32_f64(tile_size.v as real64 / self.row_scale)
@@ -635,7 +646,11 @@ impl DngAreaTask for DngResampleTask {
             self.filter.dst_planes,
             self.filter.dst_pixel_type,
             crate::dng_tag_values::pcRowInterleavedAlignSIMD,
-            DngPixelBuffer::allocate_data_simd(area, self.filter.dst_planes, self.filter.dst_pixel_type)?,
+            DngPixelBuffer::allocate_data_simd(
+                area,
+                self.filter.dst_planes,
+                self.filter.dst_pixel_type,
+            )?,
         )?;
 
         let dst_pixel_range = {
@@ -668,10 +683,10 @@ impl DngAreaTask for DngResampleTask {
                     for col in 0..src_cols as usize {
                         let mut total: real32 = 0.0;
                         for k in 0..width_v as usize {
-                            let index =
-                                (row_base + (k as isize) * src_buffer.row_step as isize
-                                    + col_base
-                                    + col as isize) as usize;
+                            let index = (row_base
+                                + (k as isize) * src_buffer.row_step as isize
+                                + col_base
+                                + col as isize) as usize;
                             let v = src_buffer.data.get_f32(index);
                             total += weights_v[k] * v;
                         }
@@ -691,7 +706,9 @@ impl DngAreaTask for DngResampleTask {
 
                         let mut total: real32 = 0.0;
                         for k in 0..width_h as usize {
-                            let idx = (offset_h - src_area.l) as isize + (s_pixel as isize) + (k as isize);
+                            let idx = (offset_h - src_area.l) as isize
+                                + (s_pixel as isize)
+                                + (k as isize);
                             let v = temp[idx as usize];
                             total += w[k] * v;
                         }
@@ -733,15 +750,16 @@ impl DngAreaTask for DngResampleTask {
                     for col in 0..src_cols as usize {
                         let mut total: int32 = 8192;
                         for k in 0..width_v as usize {
-                            let index =
-                                (row_base + (k as isize) * src_buffer.row_step as isize
-                                    + col_base
-                                    + col as isize) as usize;
+                            let index = (row_base
+                                + (k as isize) * src_buffer.row_step as isize
+                                + col_base
+                                + col as isize) as usize;
                             let v = src_buffer.data.get_u16(index) as int32;
                             total += weights_v[k] as int32 * v;
                         }
-                        temp[col] = crate::dng_utils::pin_int32(0, total >> 14, pixel_range as int32)
-                            as uint16;
+                        temp[col] =
+                            crate::dng_utils::pin_int32(0, total >> 14, pixel_range as int32)
+                                as uint16;
                     }
 
                     // Across into the destination (16-bit fixed point).
@@ -756,7 +774,9 @@ impl DngAreaTask for DngResampleTask {
 
                         let mut total: int32 = 0;
                         for k in 0..width_h as usize {
-                            let idx = (offset_h - src_area.l) as isize + (s_pixel as isize) + (k as isize);
+                            let idx = (offset_h - src_area.l) as isize
+                                + (s_pixel as isize)
+                                + (k as isize);
                             let v = temp[idx as usize] as int32;
                             total += w[k] as int32 * v;
                         }
@@ -767,8 +787,11 @@ impl DngAreaTask for DngResampleTask {
                             + j as isize;
                         dst_buffer.data.set_u16(
                             di as usize,
-                            crate::dng_utils::pin_int32(0, (total + 8192) >> 14, pixel_range as int32)
-                                as uint16,
+                            crate::dng_utils::pin_int32(
+                                0,
+                                (total + 8192) >> 14,
+                                pixel_range as int32,
+                            ) as uint16,
                         );
                     }
 

@@ -18,6 +18,12 @@ license-file = "LICENSE-ADOBE-DNG-SDK.txt"
 opt-level = 3
 lto = "thin"
 
+# Optimize third-party codec/compression crates in dev/test builds so image
+# decoding (e.g. jxl-oxide, miniz_oxide, zune-jpeg) stays responsive while
+# keeping workspace crates unoptimized for fast incremental builds/debuginfo.
+[profile.dev.package."*"]
+opt-level = 2
+
 [workspace.dependencies]
 half = "2"
 flate2 = { version = "1", default-features = true }   # rust/miniz_oxide backend

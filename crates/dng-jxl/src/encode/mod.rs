@@ -224,7 +224,11 @@ pub fn encode_jxl(img: &JxlImage, opts: &JxlEncodeOptions) -> Result<Vec<u8>, Jx
 
 /// Extract per-channel i32 sample planes from the interleaved input.
 fn extract_samples(img: &JxlImage) -> Result<Vec<Vec<i32>>, JxlError> {
-    let (w, h, c) = (img.width as usize, img.height as usize, img.channels as usize);
+    let (w, h, c) = (
+        img.width as usize,
+        img.height as usize,
+        img.channels as usize,
+    );
     let mut planes = vec![vec![0i32; w * h]; c];
     match img.bits {
         8 => {

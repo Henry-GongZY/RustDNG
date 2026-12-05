@@ -12,8 +12,8 @@
 // products, transpose, inverse (2x2/3x3 closed form + N-by-N Gauss-Jordan)
 // and the pseudo-inverse with optional hint matrix.
 
-use crate::dng_exceptions::matrix_math_error;
 use crate::dng_errors::{DngError, DngResult};
+use crate::dng_exceptions::matrix_math_error;
 use crate::dng_sdk_limits::kMaxColorPlanes;
 use crate::dng_types::{real64, uint32};
 use crate::dng_utils::{abs_real64, max_real64, min_real64, round_int32_f64};
@@ -328,16 +328,18 @@ impl DngMatrix3by3 {
     }
 
     pub fn new(
-        a00: real64, a01: real64, a02: real64,
-        a10: real64, a11: real64, a12: real64,
-        a20: real64, a21: real64, a22: real64,
+        a00: real64,
+        a01: real64,
+        a02: real64,
+        a10: real64,
+        a11: real64,
+        a12: real64,
+        a20: real64,
+        a21: real64,
+        a22: real64,
     ) -> Self {
         DngMatrix3by3(
-            DngMatrix::from_rows(
-                3, 3,
-                &[a00, a01, a02, a10, a11, a12, a20, a21, a22],
-            )
-            .unwrap(),
+            DngMatrix::from_rows(3, 3, &[a00, a01, a02, a10, a11, a12, a20, a21, a22]).unwrap(),
         )
     }
 
@@ -391,14 +393,23 @@ pub struct DngMatrix4by3(pub DngMatrix);
 impl DngMatrix4by3 {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
-        a00: real64, a01: real64, a02: real64,
-        a10: real64, a11: real64, a12: real64,
-        a20: real64, a21: real64, a22: real64,
-        a30: real64, a31: real64, a32: real64,
+        a00: real64,
+        a01: real64,
+        a02: real64,
+        a10: real64,
+        a11: real64,
+        a12: real64,
+        a20: real64,
+        a21: real64,
+        a22: real64,
+        a30: real64,
+        a31: real64,
+        a32: real64,
     ) -> Self {
         DngMatrix4by3(
             DngMatrix::from_rows(
-                4, 3,
+                4,
+                3,
                 &[a00, a01, a02, a10, a11, a12, a20, a21, a22, a30, a31, a32],
             )
             .unwrap(),
@@ -424,17 +435,29 @@ pub struct DngMatrix4by4(pub DngMatrix);
 impl DngMatrix4by4 {
     #[allow(clippy::too_many_arguments)]
     pub fn new(
-        a00: real64, a01: real64, a02: real64, a03: real64,
-        a10: real64, a11: real64, a12: real64, a13: real64,
-        a20: real64, a21: real64, a22: real64, a23: real64,
-        a30: real64, a31: real64, a32: real64, a33: real64,
+        a00: real64,
+        a01: real64,
+        a02: real64,
+        a03: real64,
+        a10: real64,
+        a11: real64,
+        a12: real64,
+        a13: real64,
+        a20: real64,
+        a21: real64,
+        a22: real64,
+        a23: real64,
+        a30: real64,
+        a31: real64,
+        a32: real64,
+        a33: real64,
     ) -> Self {
         DngMatrix4by4(
             DngMatrix::from_rows(
-                4, 4,
+                4,
+                4,
                 &[
-                    a00, a01, a02, a03, a10, a11, a12, a13, a20, a21, a22, a23, a30, a31, a32,
-                    a33,
+                    a00, a01, a02, a03, a10, a11, a12, a13, a20, a21, a22, a23, a30, a31, a32, a33,
                 ],
             )
             .unwrap(),
@@ -819,7 +842,10 @@ pub fn invert_with_hint(a: &DngMatrix, hint: &DngMatrix) -> DngResult<DngMatrix>
 
 /// `Dot (a, b)`.
 pub fn dot(a: &DngVector, b: &DngVector) -> real64 {
-    debug_assert!(a.count() == b.count(), "Cannot take dot product between vectors of different size.");
+    debug_assert!(
+        a.count() == b.count(),
+        "Cannot take dot product between vectors of different size."
+    );
 
     let mut sum = 0.0;
     for j in 0..a.count() as usize {
@@ -899,7 +925,8 @@ mod tests {
         assert!(product.almost_identity(1e-9));
 
         // Singular matrix errors.
-        let sing = DngMatrix::from_rows(3, 3, &[1.0, 2.0, 3.0, 2.0, 4.0, 6.0, 1.0, 1.0, 1.0]).unwrap();
+        let sing =
+            DngMatrix::from_rows(3, 3, &[1.0, 2.0, 3.0, 2.0, 4.0, 6.0, 1.0, 1.0, 1.0]).unwrap();
         assert!(sing.inverted().is_err());
     }
 
@@ -949,7 +976,12 @@ mod tests {
         b.round(1000.0);
         assert_eq!(b.get(1, 2), 12.0);
 
-        let mut c = DngMatrix::from_rows(2, 3, &[0.123456, 0.223456, 0.323456, 0.423456, 0.523456, 0.623456]).unwrap();
+        let mut c = DngMatrix::from_rows(
+            2,
+            3,
+            &[0.123456, 0.223456, 0.323456, 0.423456, 0.523456, 0.623456],
+        )
+        .unwrap();
         c.safe_round(1000.0);
         assert_eq!(c.get(0, 0), 0.123);
     }
@@ -959,8 +991,10 @@ mod tests {
         let a = DngVector::from_values(&[1.0, 2.0, 3.0]).unwrap();
         let b = DngVector::from_values(&[4.0, 5.0, 6.0]).unwrap();
         assert_eq!(dot(&a, &b), 32.0);
-        assert!((distance(&a, &b) - 3.0f64.sqrt().powi(2) * 1.0).abs() < 1e-12
-            || (distance(&a, &b) - 27.0f64.sqrt()).abs() < 1e-12);
+        assert!(
+            (distance(&a, &b) - 3.0f64.sqrt().powi(2) * 1.0).abs() < 1e-12
+                || (distance(&a, &b) - 27.0f64.sqrt()).abs() < 1e-12
+        );
 
         let diag = a.as_diagonal().unwrap();
         assert_eq!(diag.rows(), 3);
@@ -977,7 +1011,8 @@ mod tests {
 
     #[test]
     fn matrix_4by4_and_padding() {
-        let m3 = DngMatrix::from_rows(3, 3, &[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]).unwrap();
+        let m3 =
+            DngMatrix::from_rows(3, 3, &[1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]).unwrap();
         let m4 = DngMatrix4by4::from_matrix(m3).unwrap();
         assert_eq!(m4.get(3, 3), 1.0);
         assert_eq!(m4.get(0, 3), 0.0);

@@ -86,10 +86,7 @@ pub fn serialize_to_buffer(
 
 /// Serialize just the `rdf:RDF` (no packet wrapper) — mirrors
 /// `SerializeToBuffer` with `kXMP_OmitPacketWrapper`.
-pub fn serialize_rdf_only(
-    meta: &XmpMeta,
-    opts: &XmpSerializeOptions,
-) -> Result<Vec<u8>, XmpError> {
+pub fn serialize_rdf_only(meta: &XmpMeta, opts: &XmpSerializeOptions) -> Result<Vec<u8>, XmpError> {
     let body = serialize_body(meta, opts)?;
     Ok(body.into_bytes())
 }
@@ -388,9 +385,7 @@ fn serialize_property_inner(
     // Qualifier wrapper form: <q rdf:parseType="Resource"><rdf:value>…
     if !node.qualifiers.is_empty() {
         let mut lines = Vec::new();
-        lines.push(format!(
-            "{indent}<{qname} rdf:parseType=\"Resource\">"
-        ));
+        lines.push(format!("{indent}<{qname} rdf:parseType=\"Resource\">"));
         if let NodeValue::Simple(v) = &node.value {
             lines.push(format!(
                 "{child_indent}<rdf:value>{}</rdf:value>",
@@ -421,10 +416,7 @@ fn serialize_property_inner(
             if v.is_empty() {
                 vec![format!("{indent}<{qname}/>")]
             } else {
-                vec![format!(
-                    "{indent}<{qname}>{}</{qname}>",
-                    escape_xml(v)
-                )]
+                vec![format!("{indent}<{qname}>{}</{qname}>", escape_xml(v))]
             }
         }
         NodeValue::Struct(fields) => {

@@ -781,7 +781,8 @@ pub fn resample_down32(
     // Process last row.
     weight = w[w_count as usize - 1];
     for col in 0..s_count as usize {
-        d[d_base + col] = crate::dng_utils::pin_real32(0.0, d[d_base + col] + weight * s[p as usize + col], 1.0);
+        d[d_base + col] =
+            crate::dng_utils::pin_real32(0.0, d[d_base + col] + weight * s[p as usize + col], 1.0);
     }
 }
 

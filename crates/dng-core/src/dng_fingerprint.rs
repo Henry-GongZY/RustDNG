@@ -28,7 +28,9 @@ pub struct DngFingerprint {
 
 impl DngFingerprint {
     pub fn new() -> Self {
-        DngFingerprint { data: [0; kDNGFingerprintSize] }
+        DngFingerprint {
+            data: [0; kDNGFingerprintSize],
+        }
     }
 
     /// `dng_fingerprint (const char *hex)` — clears on malformed input.
@@ -498,7 +500,10 @@ mod tests {
         assert_eq!(hex(&md5_digest(b"")), "D41D8CD98F00B204E9800998ECF8427E");
         assert_eq!(hex(&md5_digest(b"a")), "0CC175B9C0F1B6A831C399E269772661");
         assert_eq!(hex(&md5_digest(b"abc")), "900150983CD24FB0D6963F7D28E17F72");
-        assert_eq!(hex(&md5_digest(b"message digest")), "F96B697D7CB7938D525A2F31AAF161D0");
+        assert_eq!(
+            hex(&md5_digest(b"message digest")),
+            "F96B697D7CB7938D525A2F31AAF161D0"
+        );
         assert_eq!(
             hex(&md5_digest(b"abcdefghijklmnopqrstuvwxyz")),
             "C3FCD3D76192E4007DFB496CCA67E13B"

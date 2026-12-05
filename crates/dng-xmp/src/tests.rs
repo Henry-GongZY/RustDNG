@@ -43,11 +43,15 @@ fn build_serialize_parse_tree_equality() {
 
     // Spot checks.
     assert_eq!(
-        reparsed.get_property(ns::XMP_NS_XMP, "CreatorTool").unwrap(),
+        reparsed
+            .get_property(ns::XMP_NS_XMP, "CreatorTool")
+            .unwrap(),
         "RustDNG Test"
     );
     assert_eq!(
-        reparsed.get_property(ns::XMP_NS_EXIF, "ExifVersion").unwrap(),
+        reparsed
+            .get_property(ns::XMP_NS_EXIF, "ExifVersion")
+            .unwrap(),
         "0232"
     );
     assert_eq!(
@@ -134,7 +138,10 @@ fn parse_attribute_form_and_packet() {
         meta.get_property(ns::XMP_NS_XMP_MM, "DocumentID").unwrap(),
         "xmp.did:be617578"
     );
-    assert_eq!(meta.get_property(ns::XMP_NS_DC, "format").unwrap(), "image/dng");
+    assert_eq!(
+        meta.get_property(ns::XMP_NS_DC, "format").unwrap(),
+        "image/dng"
+    );
 
     // Attribute-form struct item inside an array.
     assert_eq!(
@@ -182,21 +189,25 @@ fn lang_alt_x_default_rules() {
         "Default"
     );
     assert_eq!(
-        m.get_localized_text(ns::XMP_NS_DC, "description", "x-default").unwrap(),
+        m.get_localized_text(ns::XMP_NS_DC, "description", "x-default")
+            .unwrap(),
         "Default"
     );
     assert_eq!(
-        m.get_localized_text(ns::XMP_NS_DC, "description", "en-US").unwrap(),
+        m.get_localized_text(ns::XMP_NS_DC, "description", "en-US")
+            .unwrap(),
         "Hello"
     );
     assert_eq!(
-        m.get_localized_text(ns::XMP_NS_DC, "description", "fr").unwrap(),
+        m.get_localized_text(ns::XMP_NS_DC, "description", "fr")
+            .unwrap(),
         "Bonjour"
     );
 
     // Generic prefix match: "en" matches "en-us".
     assert_eq!(
-        m.get_localized_text(ns::XMP_NS_DC, "description", "en").unwrap(),
+        m.get_localized_text(ns::XMP_NS_DC, "description", "en")
+            .unwrap(),
         "Hello"
     );
 
@@ -209,7 +220,9 @@ fn lang_alt_x_default_rules() {
     assert_eq!(m.count_array_items(ns::XMP_NS_DC, "description"), 3);
 
     // LangAlt serializes as Alt with xml:lang and round-trips.
-    let bytes = m.serialize_to_buffer(&XmpSerializeOptions::default()).unwrap();
+    let bytes = m
+        .serialize_to_buffer(&XmpSerializeOptions::default())
+        .unwrap();
     let p = XmpMeta::parse_from_buffer(&bytes).unwrap();
     assert_eq!(
         p.get_localized_text(ns::XMP_NS_DC, "description", "fr"),
@@ -235,16 +248,25 @@ fn array_operations() {
     m.append_array_item(ns::XMP_NS_DC, "subject", false, "two");
     m.append_array_item(ns::XMP_NS_DC, "subject", false, "three");
     assert_eq!(m.count_array_items(ns::XMP_NS_DC, "subject"), 3);
-    assert_eq!(m.get_array_item(ns::XMP_NS_DC, "subject", 3).unwrap(), "three");
+    assert_eq!(
+        m.get_array_item(ns::XMP_NS_DC, "subject", 3).unwrap(),
+        "three"
+    );
 
     // Set in place.
     m.set_array_item(ns::XMP_NS_DC, "subject", 2, "TWO");
-    assert_eq!(m.get_array_item(ns::XMP_NS_DC, "subject", 2).unwrap(), "TWO");
+    assert_eq!(
+        m.get_array_item(ns::XMP_NS_DC, "subject", 2).unwrap(),
+        "TWO"
+    );
 
     // Delete middle item renumbers.
     m.delete_property(ns::XMP_NS_DC, "subject[2]");
     assert_eq!(m.count_array_items(ns::XMP_NS_DC, "subject"), 2);
-    assert_eq!(m.get_array_item(ns::XMP_NS_DC, "subject", 2).unwrap(), "three");
+    assert_eq!(
+        m.get_array_item(ns::XMP_NS_DC, "subject", 2).unwrap(),
+        "three"
+    );
 
     // Append to nonexistent array creates it.
     m.append_array_item(ns::XMP_NS_DC, "creator", true, "X");
@@ -255,40 +277,83 @@ fn array_operations() {
     m.set_array_item(ns::XMP_NS_DC, "creator", 1, "");
     m.append_array_item(ns::XMP_NS_DC, "creator", true, "Real");
     assert_eq!(m.count_array_items(ns::XMP_NS_DC, "creator"), 1);
-    assert_eq!(m.get_array_item(ns::XMP_NS_DC, "creator", 1).unwrap(), "Real");
+    assert_eq!(
+        m.get_array_item(ns::XMP_NS_DC, "creator", 1).unwrap(),
+        "Real"
+    );
 }
 
 #[test]
 fn struct_operations() {
     let mut m = XmpMeta::new();
 
-    m.set_struct_field(ns::XMP_NS_IPTC_CORE, "CreatorContactInfo", ns::XMP_NS_IPTC_CORE, "CiAdrCity", "Kyoto");
-    m.set_struct_field(ns::XMP_NS_IPTC_CORE, "CreatorContactInfo", ns::XMP_NS_IPTC_CORE, "CiAdrCtry", "JP");
+    m.set_struct_field(
+        ns::XMP_NS_IPTC_CORE,
+        "CreatorContactInfo",
+        ns::XMP_NS_IPTC_CORE,
+        "CiAdrCity",
+        "Kyoto",
+    );
+    m.set_struct_field(
+        ns::XMP_NS_IPTC_CORE,
+        "CreatorContactInfo",
+        ns::XMP_NS_IPTC_CORE,
+        "CiAdrCtry",
+        "JP",
+    );
     assert_eq!(
-        m.get_struct_field(ns::XMP_NS_IPTC_CORE, "CreatorContactInfo", ns::XMP_NS_IPTC_CORE, "CiAdrCity"),
+        m.get_struct_field(
+            ns::XMP_NS_IPTC_CORE,
+            "CreatorContactInfo",
+            ns::XMP_NS_IPTC_CORE,
+            "CiAdrCity"
+        ),
         Some("Kyoto".to_string())
     );
 
     // Field in a different namespace than the struct.
-    m.set_struct_field(ns::XMP_NS_XMP_MM, "Task", ns::XMP_NS_XMP_ST_JOB, "JobRef", "abc");
+    m.set_struct_field(
+        ns::XMP_NS_XMP_MM,
+        "Task",
+        ns::XMP_NS_XMP_ST_JOB,
+        "JobRef",
+        "abc",
+    );
     assert_eq!(
         m.get_struct_field(ns::XMP_NS_XMP_MM, "Task", ns::XMP_NS_XMP_ST_JOB, "JobRef"),
         Some("abc".to_string())
     );
 
     // Round-trip keeps both field namespaces.
-    let bytes = m.serialize_to_buffer(&XmpSerializeOptions::default()).unwrap();
+    let bytes = m
+        .serialize_to_buffer(&XmpSerializeOptions::default())
+        .unwrap();
     let p = XmpMeta::parse_from_buffer(&bytes).unwrap();
     assert_eq!(p, m);
 
     // Delete one field.
-    m.delete_struct_field(ns::XMP_NS_IPTC_CORE, "CreatorContactInfo", ns::XMP_NS_IPTC_CORE, "CiAdrCtry");
+    m.delete_struct_field(
+        ns::XMP_NS_IPTC_CORE,
+        "CreatorContactInfo",
+        ns::XMP_NS_IPTC_CORE,
+        "CiAdrCtry",
+    );
     assert_eq!(
-        m.get_struct_field(ns::XMP_NS_IPTC_CORE, "CreatorContactInfo", ns::XMP_NS_IPTC_CORE, "CiAdrCtry"),
+        m.get_struct_field(
+            ns::XMP_NS_IPTC_CORE,
+            "CreatorContactInfo",
+            ns::XMP_NS_IPTC_CORE,
+            "CiAdrCtry"
+        ),
         None
     );
     assert_eq!(
-        m.get_struct_field(ns::XMP_NS_IPTC_CORE, "CreatorContactInfo", ns::XMP_NS_IPTC_CORE, "CiAdrCity"),
+        m.get_struct_field(
+            ns::XMP_NS_IPTC_CORE,
+            "CreatorContactInfo",
+            ns::XMP_NS_IPTC_CORE,
+            "CiAdrCity"
+        ),
         Some("Kyoto".to_string())
     );
 }
@@ -298,23 +363,43 @@ fn nested_array_of_structs() {
     // The xmpMM:History shape: Seq of ResourceEvent structs, struct fields
     // in the stEvt namespace.
     let mut m = XmpMeta::new();
-    m.append_array_item(
-        ns::XMP_NS_XMP_MM,
-        "History",
-        true,
-        "",
-    );
-    // Replace item 1 with a struct.
-    m.set_struct_field(ns::XMP_NS_XMP_MM, "History[1]", ns::XMP_NS_XMP_RESOURCE_EVENT, "action", "converted");
-    m.set_struct_field(ns::XMP_NS_XMP_MM, "History[1]", ns::XMP_NS_XMP_RESOURCE_EVENT, "when", "2024-01-01");
     m.append_array_item(ns::XMP_NS_XMP_MM, "History", true, "");
-    m.set_struct_field(ns::XMP_NS_XMP_MM, "History[2]", ns::XMP_NS_XMP_RESOURCE_EVENT, "action", "saved");
+    // Replace item 1 with a struct.
+    m.set_struct_field(
+        ns::XMP_NS_XMP_MM,
+        "History[1]",
+        ns::XMP_NS_XMP_RESOURCE_EVENT,
+        "action",
+        "converted",
+    );
+    m.set_struct_field(
+        ns::XMP_NS_XMP_MM,
+        "History[1]",
+        ns::XMP_NS_XMP_RESOURCE_EVENT,
+        "when",
+        "2024-01-01",
+    );
+    m.append_array_item(ns::XMP_NS_XMP_MM, "History", true, "");
+    m.set_struct_field(
+        ns::XMP_NS_XMP_MM,
+        "History[2]",
+        ns::XMP_NS_XMP_RESOURCE_EVENT,
+        "action",
+        "saved",
+    );
 
-    let bytes = m.serialize_to_buffer(&XmpSerializeOptions::default()).unwrap();
+    let bytes = m
+        .serialize_to_buffer(&XmpSerializeOptions::default())
+        .unwrap();
     let p = XmpMeta::parse_from_buffer(&bytes).unwrap();
     assert_eq!(p, m);
     assert_eq!(
-        p.get_struct_field(ns::XMP_NS_XMP_MM, "History[2]", ns::XMP_NS_XMP_RESOURCE_EVENT, "action"),
+        p.get_struct_field(
+            ns::XMP_NS_XMP_MM,
+            "History[2]",
+            ns::XMP_NS_XMP_RESOURCE_EVENT,
+            "action"
+        ),
         Some("saved".to_string())
     );
 }
@@ -325,7 +410,9 @@ fn xml_escaping_both_ways() {
     let tricky = "a<b>c&d\"e'f\n\r\tg";
     m.set_property(ns::XMP_NS_DC, "title", tricky);
 
-    let bytes = m.serialize_to_buffer(&XmpSerializeOptions::default()).unwrap();
+    let bytes = m
+        .serialize_to_buffer(&XmpSerializeOptions::default())
+        .unwrap();
     let s = String::from_utf8(bytes.clone()).unwrap();
     // No raw < & inside element text.
     assert!(s.contains("a&lt;b&gt;c&amp;d&quot;e&apos;f&#10;&#13;\tg"));
@@ -372,7 +459,8 @@ fn unknown_namespace_preservation() {
 
     let m = XmpMeta::parse_from_buffer(doc.as_bytes()).unwrap();
     assert_eq!(
-        m.get_property("http://example.com/unknown/schema/1.0/", "CustomProp").unwrap(),
+        m.get_property("http://example.com/unknown/schema/1.0/", "CustomProp")
+            .unwrap(),
         "custom value"
     );
     assert_eq!(
@@ -389,7 +477,9 @@ fn unknown_namespace_preservation() {
         2
     );
 
-    let bytes = m.serialize_to_buffer(&XmpSerializeOptions::default()).unwrap();
+    let bytes = m
+        .serialize_to_buffer(&XmpSerializeOptions::default())
+        .unwrap();
     let p = XmpMeta::parse_from_buffer(&bytes).unwrap();
     assert_eq!(p, m);
 
@@ -404,22 +494,27 @@ fn packet_wrap_unwrap_forms() {
     m.set_property(ns::XMP_NS_DC, "format", "image/dng");
 
     // 1. Full packet.
-    let packet = m.serialize_to_buffer(&XmpSerializeOptions::default()).unwrap();
+    let packet = m
+        .serialize_to_buffer(&XmpSerializeOptions::default())
+        .unwrap();
     assert_eq!(XmpMeta::parse_from_buffer(&packet).unwrap(), m);
 
     // 2. Bare rdf:RDF.
-    let rdf = m.serialize_rdf_only(&XmpSerializeOptions::default()).unwrap();
+    let rdf = m
+        .serialize_rdf_only(&XmpSerializeOptions::default())
+        .unwrap();
     assert_eq!(XmpMeta::parse_from_buffer(&rdf).unwrap(), m);
     let s = String::from_utf8(rdf).unwrap();
     assert!(s.starts_with(" <rdf:RDF"));
     assert!(!s.contains("xpacket"));
 
     // 3. x:xmpmeta without xpacket wrapper.
-    let rdf = String::from_utf8(m.serialize_rdf_only(&XmpSerializeOptions::default()).unwrap())
-        .unwrap();
-    let wrapped = format!(
-        "<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n{rdf}</x:xmpmeta>"
-    );
+    let rdf = String::from_utf8(
+        m.serialize_rdf_only(&XmpSerializeOptions::default())
+            .unwrap(),
+    )
+    .unwrap();
+    let wrapped = format!("<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n{rdf}</x:xmpmeta>");
     assert_eq!(XmpMeta::parse_from_buffer(wrapped.as_bytes()).unwrap(), m);
 
     // 4. xpacket wrapper without x:xmpmeta (some tools emit that).
@@ -435,7 +530,9 @@ fn padding_and_newline_options() {
     m.set_property(ns::XMP_NS_DC, "format", "image/dng");
 
     // Default: 2048 bytes of padding.
-    let bytes = m.serialize_to_buffer(&XmpSerializeOptions::default()).unwrap();
+    let bytes = m
+        .serialize_to_buffer(&XmpSerializeOptions::default())
+        .unwrap();
     let s = String::from_utf8(bytes).unwrap();
     let footer = s.find("<?xpacket end").unwrap();
     let head_end = s.find("</x:xmpmeta>").unwrap() + "</x:xmpmeta>".len();
@@ -530,7 +627,9 @@ fn object_name_roundtrip() {
     let mut m = XmpMeta::new();
     m.set_object_name("uuid:1234-5678");
     m.set_property(ns::XMP_NS_DC, "format", "image/dng");
-    let bytes = m.serialize_to_buffer(&XmpSerializeOptions::default()).unwrap();
+    let bytes = m
+        .serialize_to_buffer(&XmpSerializeOptions::default())
+        .unwrap();
     let p = XmpMeta::parse_from_buffer(&bytes).unwrap();
     assert_eq!(p.object_name(), "uuid:1234-5678");
     assert_eq!(p, m);
@@ -574,7 +673,10 @@ fn parse_real_adobe_packet() {
 </x:xmpmeta>"#;
 
     let m = XmpMeta::parse_from_buffer(doc.as_bytes()).unwrap();
-    assert_eq!(m.get_property(ns::XMP_NS_DC, "format").unwrap(), "image/dng");
+    assert_eq!(
+        m.get_property(ns::XMP_NS_DC, "format").unwrap(),
+        "image/dng"
+    );
     assert_eq!(
         m.get_property(ns::XMP_NS_XMP, "CreatorTool").unwrap(),
         "cr_validate 16.0 (Macintosh)"
@@ -599,7 +701,9 @@ fn parse_real_adobe_packet() {
     );
 
     // Re-serialize and reparse: tree must be stable.
-    let bytes = m.serialize_to_buffer(&XmpSerializeOptions::default()).unwrap();
+    let bytes = m
+        .serialize_to_buffer(&XmpSerializeOptions::default())
+        .unwrap();
     let p = XmpMeta::parse_from_buffer(&bytes).unwrap();
     assert_eq!(p, m);
 }

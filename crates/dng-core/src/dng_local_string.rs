@@ -161,9 +161,15 @@ mod tests {
         // Full locale match.
         assert_eq!(s.local_text(&de).get(), b"Hallo");
         // Language-only match.
-        assert_eq!(s.local_text(&DngString::from_bytes(b"de-AT")).get(), b"Hallo");
+        assert_eq!(
+            s.local_text(&DngString::from_bytes(b"de-AT")).get(),
+            b"Hallo"
+        );
         // No match -> default.
-        assert_eq!(s.local_text(&DngString::from_bytes(b"fr-FR")).get(), b"Hello");
+        assert_eq!(
+            s.local_text(&DngString::from_bytes(b"fr-FR")).get(),
+            b"Hello"
+        );
         assert!(s.not_empty());
     }
 }

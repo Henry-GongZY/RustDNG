@@ -56,8 +56,7 @@ impl DngCompressedImageTiles {
         tile_count: uint32,
         write_tile: &mut dyn FnMut(uint32, &mut DngStream<'static>) -> DngResult<()>,
     ) -> DngResult<()> {
-        self.data
-            .resize_with(tile_count as usize, || None);
+        self.data.resize_with(tile_count as usize, || None);
 
         for tile_index in 0..tile_count {
             let mut stream = DngStream::new(Box::new(dng_core::DngMemoryStream::new()));
@@ -694,9 +693,13 @@ mod tests {
         let mut image = DngJxlImage::new();
 
         image
-            .encode(100, 50, 3, dng_core::dng_tag_types::ttByte, &mut |_tile_index, _stream| {
-                Ok(())
-            })
+            .encode(
+                100,
+                50,
+                3,
+                dng_core::dng_tag_types::ttByte,
+                &mut |_tile_index, _stream| Ok(()),
+            )
             .unwrap();
 
         assert_eq!(image.base.image_size.h, 100);

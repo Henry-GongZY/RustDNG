@@ -18,8 +18,8 @@
 //! trait + free functions; the implementation lives in
 //! [`crate::dng_lossless_jpeg_shared`].
 
-use dng_core::dng_types::{int32, uint32, uint16, uint64};
 use dng_core::dng_stream::DngStream;
+use dng_core::dng_types::{int32, uint16, uint32, uint64};
 use dng_core::DngResult;
 
 use crate::dng_lossless_jpeg_shared::{LosslessDecoder, LosslessEncoder};
@@ -57,10 +57,8 @@ pub fn decode_lossless_jpeg<'s, 'a, S: DngSpooler + ?Sized>(
 
     let (image_width, image_height, image_channels) = decoder.start_read()?;
 
-    let decoded_size = image_width
-        * image_height
-        * image_channels
-        * (std::mem::size_of::<uint16>() as uint32);
+    let decoded_size =
+        image_width * image_height * image_channels * (std::mem::size_of::<uint16>() as uint32);
 
     if decoded_size < min_decoded_size || decoded_size > max_decoded_size {
         return Err(dng_core::dng_exceptions::bad_format());
@@ -68,8 +66,8 @@ pub fn decode_lossless_jpeg<'s, 'a, S: DngSpooler + ?Sized>(
 
     let stream_pos = decoder.stream_position();
 
-    let hasselblad = crate::dng_lossless_jpeg_shared::qSupportHasselblad_3FR
-        && decoder.is_hasselblad_3fr();
+    let hasselblad =
+        crate::dng_lossless_jpeg_shared::qSupportHasselblad_3FR && decoder.is_hasselblad_3fr();
 
     decoder.finish_read()?;
 
@@ -286,7 +284,6 @@ mod tests {
         out
     }
 
-
     /// Decoder-side value of a coded difference (Figure F.12):
     /// `d` from get_bits(s), then `HuffExtend`.
     fn extend(d: i32, s: u32) -> i32 {
@@ -448,8 +445,17 @@ mod tests {
 
         let enc_mem = dng_core::dng_memory_stream::DngMemoryStream::new();
         let mut enc_stream = DngStream::new(Box::new(enc_mem));
-        encode_lossless_jpeg(&src, rows, cols, channels, 8, row_step, col_step, &mut enc_stream)
-            .expect("encode");
+        encode_lossless_jpeg(
+            &src,
+            rows,
+            cols,
+            channels,
+            8,
+            row_step,
+            col_step,
+            &mut enc_stream,
+        )
+        .expect("encode");
         let encoded = enc_stream.as_memory_block().unwrap().buffer().to_vec();
 
         let mut dec_stream = DngStream::from_static(&encoded, 0);
@@ -584,16 +590,12 @@ mod tests {
             };
 
             // Collect the unique symbols, sorted ascending.
-            let mut syms: Vec<u8> = diffs
-                .iter()
-                .map(|&d| s_of(d) as u8)
-                .collect();
+            let mut syms: Vec<u8> = diffs.iter().map(|&d| s_of(d) as u8).collect();
             syms.sort();
             syms.dedup();
 
-            let idx = |sv: u32| -> u32 {
-                syms.iter().position(|&x| x as u32 == sv).unwrap() as u32
-            };
+            let idx =
+                |sv: u32| -> u32 { syms.iter().position(|&x| x as u32 == sv).unwrap() as u32 };
             let count = syms.len() as u32;
 
             // JPEG F.1.2.1: negative V is emitted as the low s bits of
@@ -633,14 +635,7 @@ mod tests {
             let out = spooler.into_inner();
             assert_eq!(
                 out,
-                vec![
-                    10u16,
-                    200,
-                    100,
-                    r1c0 as uint16,
-                    x as uint16,
-                    y as uint16
-                ],
+                vec![10u16, 200, 100, r1c0 as uint16, x as uint16, y as uint16],
                 "PSV {psv} mismatch"
             );
         }
@@ -667,7 +662,8 @@ mod tests {
         let mut stream = DngStream::from_static(&stream, 0);
         let mut spooler = VecSpooler::new();
 
-        decode_lossless_jpeg(&mut stream, &mut spooler, 2, 2, false, 1 << 40).expect("decode bug16=false");
+        decode_lossless_jpeg(&mut stream, &mut spooler, 2, 2, false, 1 << 40)
+            .expect("decode bug16=false");
 
         let expected = (-32768i32 + 128) as u16 as uint16;
         assert_eq!(spooler.into_inner(), vec![expected]);
@@ -684,7 +680,8 @@ mod tests {
         let mut stream = DngStream::from_static(&stream, 0);
         let mut spooler = VecSpooler::new();
 
-        decode_lossless_jpeg(&mut stream, &mut spooler, 2, 2, true, 1 << 40).expect("decode bug16=true");
+        decode_lossless_jpeg(&mut stream, &mut spooler, 2, 2, true, 1 << 40)
+            .expect("decode bug16=true");
 
         let d = extend(0x1234, 16);
         let expected = (d + 128) as u16 as uint16;
@@ -704,9 +701,7 @@ mod tests {
 
         // Diffs: row0: -78 (s7), 10 (s4) x3; row1: -108 (s7), 10 (s4) x3.
         let symbols = [4u8, 7];
-        let idx = |sv: u32| -> u32 {
-            symbols.iter().position(|&x| x as u32 == sv).unwrap() as u32
-        };
+        let idx = |sv: u32| -> u32 { symbols.iter().position(|&x| x as u32 == sv).unwrap() as u32 };
         // JPEG F.1.2.1: negative V is emitted as the low s bits of (V - 1).
         let mag = |d: i32| -> u32 {
             if d >= 0 {
@@ -741,15 +736,9 @@ mod tests {
         out.extend(marker(M_SOI));
 
         let sof_payload = [
-            8u8,
-            0,
-            2, // height 2
-            0,
-            4, // width 4
-            1,
-            0,
-            0x11,
-            0,
+            8u8, 0, 2, // height 2
+            0, 4, // width 4
+            1, 0, 0x11, 0,
         ];
         out.extend(seg2(M_SOF3, &sof_payload));
 
@@ -856,20 +845,12 @@ mod tests {
         out.extend(marker(M_SOI));
 
         let sof_payload = [
-            15u8,
-            0,
-            1, // height 1
-            0,
-            4, // width 4 (even)
+            15u8, 0, 1, // height 1
+            0, 4, // width 4 (even)
             3, // 3 components
-            0,
-            0x21, // comp0: hSamp=2, vSamp=1
-            0,
-            1,
-            0x11, // comp1
-            0,
-            2,
-            0x11, // comp2
+            0, 0x21, // comp0: hSamp=2, vSamp=1
+            0, 1, 0x11, // comp1
+            0, 2, 0x11, // comp2
             0,
         ];
         out.extend(seg2(M_SOF3, &sof_payload));
@@ -938,7 +919,10 @@ mod tests {
         }
         let entropy = bw.finish();
         assert_eq!(entropy.len(), 8);
-        assert!(entropy.iter().all(|&b| b == 0x24), "reversal-neutral entropy required");
+        assert!(
+            entropy.iter().all(|&b| b == 0x24),
+            "reversal-neutral entropy required"
+        );
 
         let mut out = Vec::new();
         out.extend(marker(M_SOI));
@@ -984,12 +968,16 @@ mod tests {
         // Not a JPEG stream.
         let mut stream = DngStream::from_static(b"nope", 0);
         let mut spooler = VecSpooler::new();
-        assert!(decode_lossless_jpeg(&mut stream, &mut spooler, 0, 1 << 30, false, 1 << 40).is_err());
+        assert!(
+            decode_lossless_jpeg(&mut stream, &mut spooler, 0, 1 << 30, false, 1 << 40).is_err()
+        );
 
         // Empty stream.
         let mut stream = DngStream::from_static(&[], 0);
         let mut spooler = VecSpooler::new();
-        assert!(decode_lossless_jpeg(&mut stream, &mut spooler, 0, 1 << 30, false, 1 << 40).is_err());
+        assert!(
+            decode_lossless_jpeg(&mut stream, &mut spooler, 0, 1 << 30, false, 1 << 40).is_err()
+        );
 
         // Truncated entropy (dimensions say 4 pixels but data ends early) —
         // the decoder tolerates EOF by stuffing zeros; only dimension check

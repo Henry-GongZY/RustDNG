@@ -50,22 +50,21 @@ fn evaluate_slope_spline_segment(
     let a2 = a * a;
     let a3 = a2 * a;
 
-    let c0 = ((s1 * x0 * x0)
-        + (2.0 * s0 * x0 * x1)
-        + (2.0 * s1 * x0 * x1)
-        + (s0 * x1 * x1)
+    let c0 = ((s1 * x0 * x0) + (2.0 * s0 * x0 * x1) + (2.0 * s1 * x0 * x1) + (s0 * x1 * x1)
         - (4.0 * x1 * y0)
         - (4.0 * x0 * y1))
         / a2;
 
-    let c1 = ((2.0 * x0 * x1 * y0) + (4.0 * x1 * x1 * y0) - (4.0 * x0 * x0 * y1)
-        - (2.0 * x0 * x1 * y1))
-        / a3;
+    let c1 =
+        ((2.0 * x0 * x1 * y0) + (4.0 * x1 * x1 * y0) - (4.0 * x0 * x0 * y1) - (2.0 * x0 * x1 * y1))
+            / a3;
 
     let quad_term = 3.0 * x * x * (((s0 + s1) / a2) + (2.0 * (y0 - y1) / a3));
 
-    let linear_term = 2.0 * x
-        * (((-(s0 * x0) - (2.0 * s1 * x0) - (2.0 * s0 * x1) - (s1 * x1) + (2.0 * y0)
+    let linear_term = 2.0
+        * x
+        * (((-(s0 * x0) - (2.0 * s1 * x0) - (2.0 * s0 * x1) - (s1 * x1)
+            + (2.0 * y0)
             + (2.0 * y1))
             / a2)
             + ((-(x0 * y0) - (5.0 * x1 * y0) + (5.0 * x0 * y1) + (x1 * y1)) / a3));
@@ -262,10 +261,7 @@ impl Dng1dFunction for DngSplineSolver {
         if self.x.len() != 2 {
             return false;
         }
-        self.x[0] == 0.0
-            && self.x[1] == 1.0
-            && self.y[0] == 0.0
-            && self.y[1] == 1.0
+        self.x[0] == 0.0 && self.x[1] == 1.0 && self.y[0] == 0.0 && self.y[1] == 1.0
     }
 
     fn evaluate(&self, x: real64) -> real64 {
@@ -282,8 +278,7 @@ impl Dng1dFunction for DngSplineSolver {
 
         if x >= self.x[count - 1] {
             return if self.use_slope_extension_hi {
-                self.y[count - 1]
-                    + self.evaluate_slope(self.x[count - 1]) * (x - self.x[count - 1])
+                self.y[count - 1] + self.evaluate_slope(self.x[count - 1]) * (x - self.x[count - 1])
             } else {
                 self.y[count - 1]
             };

@@ -280,7 +280,11 @@ impl TagBigUint {
     pub fn new(code: uint16, big_tiff: bool, value: uint64) -> Self {
         TagBigUint {
             code,
-            tag_type: if big_tiff { ttLong8 as uint16 } else { ttLong as uint16 },
+            tag_type: if big_tiff {
+                ttLong8 as uint16
+            } else {
+                ttLong as uint16
+            },
             value,
         }
     }
@@ -327,7 +331,11 @@ impl TagBigUints {
     pub fn new(code: uint16, big_tiff: bool, data: Vec<uint64>) -> Self {
         TagBigUints {
             code,
-            tag_type: if big_tiff { ttLong8 as uint16 } else { ttLong as uint16 },
+            tag_type: if big_tiff {
+                ttLong8 as uint16
+            } else {
+                ttLong as uint16
+            },
             data,
         }
     }
@@ -638,7 +646,12 @@ pub struct TagOwnedDataPtr {
 }
 
 impl TagOwnedDataPtr {
-    pub fn new(code: uint16, tag_type: uint16, count: uint32, data: std::sync::Arc<Vec<uint8>>) -> Self {
+    pub fn new(
+        code: uint16,
+        tag_type: uint16,
+        count: uint32,
+        data: std::sync::Arc<Vec<uint8>>,
+    ) -> Self {
         TagOwnedDataPtr {
             code,
             tag_type,

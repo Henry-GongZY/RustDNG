@@ -14,9 +14,7 @@
 
 use crate::dng_1d_function::{Dng1dFunction, Dng1dIdentity};
 use crate::dng_errors::DngResult;
-use crate::dng_matrix::{
-    invert, DngMatrix, DngMatrix3by3, DngVector,
-};
+use crate::dng_matrix::{invert, DngMatrix, DngMatrix3by3, DngVector};
 use crate::dng_types::{real64, uint8};
 use crate::dng_xy_coord::pcs_to_xyz;
 use std::sync::OnceLock;
@@ -514,7 +512,11 @@ mod tests {
         // D50 chromaticity rounding in the stored constants).
         let ones = crate::dng_matrix::DngVector::from_values(&[1.0, 1.0, 1.0]).unwrap();
         let white = m.multiply_vector(&ones).unwrap();
-        assert!((white.get(1) - 1.0).abs() < 1e-6, "Y of white = {}", white.get(1));
+        assert!(
+            (white.get(1) - 1.0).abs() < 1e-6,
+            "Y of white = {}",
+            white.get(1)
+        );
 
         // Round trip: PCS -> sRGB -> PCS.
         let to = space_srgb().matrix_to_pcs();
@@ -568,7 +570,9 @@ mod tests {
         // Rec2020 uses the Rec709 two-part curve.
         let f = DngFunctionGammaEncodeRec709::get();
         let e = f.evaluate(0.5);
-        assert!((e - (1.099_296_826_809_443 * 0.5f64.powf(0.45) - 0.0992968268094429)).abs() < 1e-12);
+        assert!(
+            (e - (1.099_296_826_809_443 * 0.5f64.powf(0.45) - 0.0992968268094429)).abs() < 1e-12
+        );
         assert!((f.evaluate_inverse(e) - 0.5).abs() < 1e-12);
         // Linear segment.
         assert_eq!(f.evaluate(0.01), 0.045);
@@ -596,7 +600,8 @@ mod tests {
 
         // Profile headers start with the ICC size.
         let p = space_srgb().icc_profile().unwrap();
-        let size = ((p[0] as u32) << 24) | ((p[1] as u32) << 16) | ((p[2] as u32) << 8) | p[3] as u32;
+        let size =
+            ((p[0] as u32) << 24) | ((p[1] as u32) << 16) | ((p[2] as u32) << 8) | p[3] as u32;
         assert_eq!(size, 3144);
     }
 }

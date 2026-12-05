@@ -252,7 +252,11 @@ fn quantize_coefficient(target: f32, m: f32, mul: f32, bias: f32, numerator: f32
     let mut best_err = f32::INFINITY;
     for k in lo..=hi {
         let kf = k as f32;
-        let deq = if kf <= 1.0 { kf * bias } else { kf - numerator / kf } * step;
+        let deq = if kf <= 1.0 {
+            kf * bias
+        } else {
+            kf - numerator / kf
+        } * step;
         let err = (deq - a).abs();
         if err < best_err {
             best_err = err;
@@ -388,8 +392,7 @@ pub(crate) fn xyb_planes(img: &JxlImage, geom: &VardctGeometry) -> Result<[Vec<f
     let c = img.channels as usize;
     let pw = geom.padded_width as usize;
     let ph = geom.padded_height as usize;
-    let mut planes: [Vec<f32>; 3] =
-        [vec![0.0; pw * ph], vec![0.0; pw * ph], vec![0.0; pw * ph]];
+    let mut planes: [Vec<f32>; 3] = [vec![0.0; pw * ph], vec![0.0; pw * ph], vec![0.0; pw * ph]];
 
     let sample = |ch: usize, i: usize| -> f32 {
         match img.bits {
@@ -436,7 +439,11 @@ pub(crate) fn xyb_planes(img: &JxlImage, geom: &VardctGeometry) -> Result<[Vec<f
 /// Per-block DC targets (orthonormal DCT DC coefficient = block mean).
 /// Planes are indexed [channel][block] with channel order [X, Y, B].
 fn block_means(planes: &[Vec<f32>; 3], geom: &VardctGeometry) -> [Vec<f32>; 3] {
-    let (pw, bw, bh) = (geom.padded_width as usize, geom.bw as usize, geom.bh as usize);
+    let (pw, bw, bh) = (
+        geom.padded_width as usize,
+        geom.bw as usize,
+        geom.bh as usize,
+    );
     let mut dc: [Vec<f32>; 3] = [Vec::new(), Vec::new(), Vec::new()];
     for ch in 0..3 {
         for by in 0..bh {
@@ -569,7 +576,14 @@ fn rect_slice(plane: &[i32], stride: u32, x0: u32, y0: u32, w: u32, h: u32) -> V
 
 /// Block-grid rectangle slice of a per-block plane (row-major over the
 /// global block grid).
-fn block_rect_slice(plane: &[i32], bw_global: u32, bx0: u32, by0: u32, bw: u32, bh: u32) -> Vec<i32> {
+fn block_rect_slice(
+    plane: &[i32],
+    bw_global: u32,
+    bx0: u32,
+    by0: u32,
+    bw: u32,
+    bh: u32,
+) -> Vec<i32> {
     rect_slice(plane, bw_global, bx0, by0, bw, bh)
 }
 
@@ -675,7 +689,13 @@ fn write_pass_group_section(
             for p in 0..=last_pos {
                 let v = qs[p];
                 let enc = encode_uint(&AC_INT_CONFIG, super::bitwriter::zigzag(v));
-                super::entropy::write_huffman_token(sec, ac_code, enc.token, enc.rest, enc.rest_bits);
+                super::entropy::write_huffman_token(
+                    sec,
+                    ac_code,
+                    enc.token,
+                    enc.rest,
+                    enc.rest_bits,
+                );
                 if v != 0 {
                     remaining -= 1;
                     if remaining == 0 {
@@ -689,8 +709,7 @@ fn write_pass_group_section(
         let walk = |sec: &mut BitWriter| {
             for by in 0..bh_g {
                 for bx in 0..bw_g {
-                    let global_block =
-                        ((by0 + by) * geom.bw + bx0 + bx) as usize;
+                    let global_block = ((by0 + by) * geom.bw + bx0 + bx) as usize;
                     block_tokens(sec, global_block);
                 }
             }
@@ -773,7 +792,8 @@ pub(crate) fn write_vardct_frame(
             let mut y_rec = [0.0f32; 64];
             for k in 1..64 {
                 qy[k] = quantize_coefficient(fy[k], matrices[1][k], mul[1], bias[1], numerator);
-                y_rec[k] = dequantize_coefficient(qy[k], matrices[1][k], mul[1], bias[1], numerator);
+                y_rec[k] =
+                    dequantize_coefficient(qy[k], matrices[1][k], mul[1], bias[1], numerator);
             }
             let mut qx = [0i32; 64];
             let mut qb = [0i32; 64];
@@ -888,7 +908,13 @@ pub(crate) fn write_vardct_frame(
             (geom.width, geom.height),
         )?;
         write_lf_group_section(&mut single, geom, &lf_q, 0, alphabet)?;
-        write_hf_global_content(&mut single, geom, params.matrix_scale, ac_alphabet, &ac_code)?;
+        write_hf_global_content(
+            &mut single,
+            geom,
+            params.matrix_scale,
+            ac_alphabet,
+            &ac_code,
+        )?;
         write_pass_group_section(&mut single, geom, &q_scan, &ac_code, 0, alphabet, alpha)?;
         sections.push(single.finish());
     } else {
@@ -908,7 +934,13 @@ pub(crate) fn write_vardct_frame(
             sections.push(sec.finish());
         }
         let mut hf_global = BitWriter::new();
-        write_hf_global_content(&mut hf_global, geom, params.matrix_scale, ac_alphabet, &ac_code)?;
+        write_hf_global_content(
+            &mut hf_global,
+            geom,
+            params.matrix_scale,
+            ac_alphabet,
+            &ac_code,
+        )?;
         sections.push(hf_global.finish());
         for g in 0..geom.num_groups {
             let mut sec = BitWriter::new();
@@ -972,7 +1004,13 @@ fn write_hf_global_content(
     // HfPass (hf_pass.rs:34-76): used_orders = U32(0x5F, 0x13, 0x00, U(13))
     // selector 2 -> 0; no permutation decoder follows.
     w.write_bits(2, 2);
-    super::entropy::write_entropy_config_huffman(w, HF_DIST_COUNT, ac_alphabet, &AC_INT_CONFIG, ac_code)
+    super::entropy::write_entropy_config_huffman(
+        w,
+        HF_DIST_COUNT,
+        ac_alphabet,
+        &AC_INT_CONFIG,
+        ac_code,
+    )
 }
 
 /// Extract the alpha (4th channel) plane as modular samples (raw integer
@@ -1107,7 +1145,10 @@ mod tests {
         let img = make_rgb(16, 16, |_, _| [120, 180, 60]);
         let bytes = encode_vardct_codestream(&img, 85.0).expect("encode");
         let dec = decode_jxl(&bytes).expect("decode");
-        assert_eq!((dec.width, dec.height, dec.channels, dec.bits), (16, 16, 3, 8));
+        assert_eq!(
+            (dec.width, dec.height, dec.channels, dec.bits),
+            (16, 16, 3, 8)
+        );
         let diff = max_diff(&dec, &img);
         assert!(diff < 3, "constant image max diff {diff} >= 3");
     }
@@ -1117,11 +1158,7 @@ mod tests {
         // Plan Phase 3 acceptance: gradient decodes with expected 8x8
         // block-mean appearance (DC-only, no AC detail yet).
         let img = make_rgb(64, 64, |x, y| {
-            [
-                (x * 4) as u8,
-                (y * 4) as u8,
-                ((x + y) * 2) as u8,
-            ]
+            [(x * 4) as u8, (y * 4) as u8, ((x + y) * 2) as u8]
         });
         let bytes = encode_vardct_codestream(&img, 85.0).expect("encode");
         let dec = decode_jxl(&bytes).expect("decode");
@@ -1223,7 +1260,9 @@ mod tests {
         assert!(mae < 8.0, "big multigroup MAE {mae} too large");
 
         // Across the 2048 LF-group boundary.
-        let wider = make_rgb(2100, 100, |x, y| [((x % 50) * 5) as u8, 120, ((y * 2) % 256) as u8]);
+        let wider = make_rgb(2100, 100, |x, y| {
+            [((x % 50) * 5) as u8, 120, ((y * 2) % 256) as u8]
+        });
         let bytes = encode_vardct_codestream(&wider, 85.0).expect("encode wider");
         let dec = decode_jxl(&bytes).expect("decode wider");
         assert_eq!(dec.width, 2100);
@@ -1252,11 +1291,15 @@ mod tests {
         });
         let bytes = encode_vardct_codestream(&img, 85.0).expect("encode rgba");
         let dec = decode_jxl(&bytes).expect("decode rgba");
-        assert_eq!((dec.width, dec.height, dec.channels, dec.bits), (100, 80, 4, 8));
+        assert_eq!(
+            (dec.width, dec.height, dec.channels, dec.bits),
+            (100, 80, 4, 8)
+        );
         // Alpha must be bit-exact.
         for i in 0..(100 * 80) as usize {
             assert_eq!(
-                dec.data[i * 4 + 3], img.data[i * 4 + 3],
+                dec.data[i * 4 + 3],
+                img.data[i * 4 + 3],
                 "alpha sample {i} not lossless"
             );
         }
@@ -1354,7 +1397,11 @@ mod tests {
     fn vardct_odd_multigroup_sizes() {
         // 300x201: multi-group + odd edges.
         let img = make_rgb(300, 201, |x, y| {
-            [(x * 2 % 256) as u8, ((y * 3) % 256) as u8, (((x + y) * 2) % 256) as u8]
+            [
+                (x * 2 % 256) as u8,
+                ((y * 3) % 256) as u8,
+                (((x + y) * 2) % 256) as u8,
+            ]
         });
         let bytes = encode_vardct_codestream(&img, 85.0).expect("encode");
         let dec = decode_jxl(&bytes).expect("decode");
@@ -1380,13 +1427,25 @@ mod tests {
     fn vardct_textures_roundtrip() {
         // Checkerboard (2px period), diagonal gradient, high-frequency
         // sine, and a 256x256 image (largest single-group size).
-        let checker = make_rgb(64, 64, |x, _| if x % 2 == 0 { [230, 25, 25] } else { [25, 25, 230] });
+        let checker = make_rgb(64, 64, |x, _| {
+            if x % 2 == 0 {
+                [230, 25, 25]
+            } else {
+                [25, 25, 230]
+            }
+        });
         let bytes = encode_vardct_codestream(&checker, 85.0).expect("encode checker");
         let dec = decode_jxl(&bytes).expect("decode checker");
         let mae = mean_abs_error(&dec, &checker);
         assert!(mae < 40.0, "checkerboard MAE {mae} too large");
 
-        let diagonal = make_rgb(64, 64, |x, y| [((x + y) * 2).min(255) as u8, 128, 255 - ((x + y) * 2).min(255) as u8]);
+        let diagonal = make_rgb(64, 64, |x, y| {
+            [
+                ((x + y) * 2).min(255) as u8,
+                128,
+                255 - ((x + y) * 2).min(255) as u8,
+            ]
+        });
         let bytes = encode_vardct_codestream(&diagonal, 85.0).expect("encode diagonal");
         let dec = decode_jxl(&bytes).expect("decode diagonal");
         let mae = mean_abs_error(&dec, &diagonal);
@@ -1404,7 +1463,10 @@ mod tests {
         let state = std::cell::Cell::new(0x1234_5678_9ABC_DEF0u64);
         let big = make_rgb(256, 256, |_, _| {
             let s = state.get();
-            state.set(s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407));
+            state.set(
+                s.wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407),
+            );
             let v = (((s >> 33) as u32) % 256) as u8;
             [v, 128, 255 - v]
         });
@@ -1429,7 +1491,10 @@ mod tests {
         let mae_lo = mean_abs_error(&lo, &img);
         let q97 = decode_jxl(&encode_vardct_codestream(&img, 97.0).unwrap()).unwrap();
         let mae_97 = mean_abs_error(&q97, &img);
-        assert!(mae_97 < mae_hi, "quality 97 MAE {mae_97} not better than 90 {mae_hi}");
+        assert!(
+            mae_97 < mae_hi,
+            "quality 97 MAE {mae_97} not better than 90 {mae_hi}"
+        );
         assert!(
             mae_hi < mae_lo,
             "quality 90 MAE {mae_hi} not better than quality 50 MAE {mae_lo}"
@@ -1464,7 +1529,10 @@ mod tests {
         for &(e0, e1) in &got {
             seen[e0 as usize * 8 + e1 as usize] = true;
         }
-        assert!(seen.iter().all(|&s| s), "natural order has duplicate positions");
+        assert!(
+            seen.iter().all(|&s| s),
+            "natural order has duplicate positions"
+        );
         // Spot-check against the JPEG zigzag transposed:
         // scan position 1 must be (v=1, u=0) per the need_transpose swap.
         assert_eq!(DCT8_NATURAL_ORDER[1], (1, 0));
@@ -1582,7 +1650,13 @@ mod tests {
                 for k in 1..64 {
                     let qx = quantize_coefficient(fx[k], matrices[0][k], mul[0], bias[0], num);
                     grid[0][k] = dequantize_coefficient(qx, matrices[0][k], mul[0], bias[0], num);
-                    let qb = quantize_coefficient(fb[k] - y_rec[k], matrices[2][k], mul[2], bias[2], num);
+                    let qb = quantize_coefficient(
+                        fb[k] - y_rec[k],
+                        matrices[2][k],
+                        mul[2],
+                        bias[2],
+                        num,
+                    );
                     // Decoder adds the reconstructed Y back (HF chroma-from-luma).
                     grid[2][k] =
                         dequantize_coefficient(qb, matrices[2][k], mul[2], bias[2], num) + y_rec[k];
@@ -1607,11 +1681,14 @@ mod tests {
                 let lin = color_xyb::decode_xyb_for_test(recon[0][i], recon[1][i], recon[2][i]);
                 let si = y * 64 + x;
                 for ch in 0..3 {
-                    let local_u8 = (color_xyb::linear_to_srgb(lin[ch]).clamp(0.0, 1.0) * 255.0).round() as i32;
+                    let local_u8 =
+                        (color_xyb::linear_to_srgb(lin[ch]).clamp(0.0, 1.0) * 255.0).round() as i32;
                     let jxl_u8 = dec.data[si * 3 + ch] as i32;
                     let d = (local_u8 - jxl_u8).abs();
                     max_local_vs_jxl = max_local_vs_jxl.max(d);
-                    if d <= 1 { agree += 1; }
+                    if d <= 1 {
+                        agree += 1;
+                    }
                 }
             }
         }
@@ -1623,7 +1700,6 @@ mod tests {
             "local reconstruction diverges from jxl-oxide by {max_local_vs_jxl}"
         );
     }
-
 
     /// Plan Phase 5 acceptance: VarDCT output must be substantially smaller
     /// than the lossless modular output for the same image.
@@ -1637,11 +1713,13 @@ mod tests {
                 true,
             ),
             (
-                make_rgb(64, 64, |x, y| [
-                    ((x * 37 + y * 17) % 256) as u8,
-                    ((x * 91 + y * 53) % 256) as u8,
-                    ((x * 13 + y * 71) % 256) as u8,
-                ]),
+                make_rgb(64, 64, |x, y| {
+                    [
+                        ((x * 37 + y * 17) % 256) as u8,
+                        ((x * 91 + y * 53) % 256) as u8,
+                        ((x * 13 + y * 71) % 256) as u8,
+                    ]
+                }),
                 false,
             ),
             (
@@ -1674,7 +1752,6 @@ mod tests {
         }
     }
 
-
     #[test]
     fn vardct_f32_local_model_matches_decoder() {
         let w = 16u32;
@@ -1704,11 +1781,7 @@ mod tests {
         // Local reconstruction with the encoder's exact quantization model.
         let matrices = scaled_dct8_matrices(params.matrix_scale);
         let denom = params.global_scale as f32;
-        let qm = [
-            0.8f32.powi(3 - 2),
-            1.0f32,
-            0.8f32.powi(2 - 2),
-        ];
+        let qm = [0.8f32.powi(3 - 2), 1.0f32, 0.8f32.powi(2 - 2)];
         let mul = [
             65536.0 * qm[0] / denom,
             65536.0 / denom,
@@ -1820,5 +1893,4 @@ mod tests {
         }
         let _ = (n_blocks, bias, num);
     }
-
 }

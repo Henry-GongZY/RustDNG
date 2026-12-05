@@ -33,16 +33,15 @@ use dng_core::dng_memory_stream::DngMemoryStream;
 use dng_core::dng_stream::{DngStream, TempBigEndian};
 use dng_core::dng_string::DngString;
 use dng_core::dng_tag_types::{
-    tag_type_size, ttAscii, ttByte, ttComplex, ttLong, ttLong8, ttRational, ttSRational,
-    ttShort, ttUndefined,
+    tag_type_size, ttAscii, ttByte, ttComplex, ttLong, ttLong8, ttRational, ttSRational, ttShort,
+    ttUndefined,
 };
 use dng_core::dng_tag_values::{byteOrderII, byteOrderMM, magicBigTIFF, magicTIFF};
 use dng_core::dng_tags::{
-    tcAdobeData, tcBigTableByteCounts, tcBigTableDigests, tcBigTableGroupIndex,
-    tcBigTableOffsets, tcDNGVersion, tcExifIFD, tcGPSInfo, tcIPTC_NAA, tcOrientation,
-    tcRawDataUniqueID, tcXMP,
+    tcAdobeData, tcBigTableByteCounts, tcBigTableDigests, tcBigTableGroupIndex, tcBigTableOffsets,
+    tcDNGVersion, tcExifIFD, tcGPSInfo, tcIPTC_NAA, tcOrientation, tcRawDataUniqueID, tcXMP,
 };
-use dng_core::dng_types::{int32, uint32, uint64, uint8, uint16};
+use dng_core::dng_types::{int32, uint16, uint32, uint64, uint8};
 use dng_core::dng_utils::{round_up_2, swap_bytes16};
 use dng_core::DngError;
 use dng_core::DngResult;
@@ -60,10 +59,7 @@ use crate::dng_negative::{DngMetadata, DngNegative};
 // ("DngImageSequenceInfo / DngImageStats live in dng_update_meta.rs") keeps
 // working for call sites.
 
-pub use dng_core::dng_utils::{
-    ColorSample as ColorSample, DngImageSequenceInfo, DngImageStats,
-    WeightedSample,
-};
+pub use dng_core::dng_utils::{ColorSample, DngImageSequenceInfo, DngImageStats, WeightedSample};
 
 // ---------------------------------------------------------------------------
 // dng_file_updater state (split from the stream for borrow-checker-friendly
@@ -305,7 +301,11 @@ impl DngTagUpdater {
     }
 
     /// `Get_uint64 (state, stream)`.
-    pub fn get_uint64(&self, state: &mut UpdaterState, stream: &mut DngStream) -> DngResult<uint64> {
+    pub fn get_uint64(
+        &self,
+        state: &mut UpdaterState,
+        stream: &mut DngStream,
+    ) -> DngResult<uint64> {
         let mut values = Vec::new();
 
         if self.get_array_uint64(state, stream, &mut values)? {
@@ -559,13 +559,17 @@ impl DngIfdUpdater {
 
         // Typed views matching the byte-swap width.
 
-        let (new_bytes, new_u16, new_u32, new_u64): (Vec<uint8>, Vec<uint16>, Vec<uint32>, Vec<uint64>) =
-            match tag_data {
-                TagData::Bytes(v) => (v.clone(), Vec::new(), Vec::new(), Vec::new()),
-                TagData::U16(v) => (Vec::new(), v.clone(), Vec::new(), Vec::new()),
-                TagData::U32(v) => (Vec::new(), Vec::new(), v.clone(), Vec::new()),
-                TagData::U64(v) => (Vec::new(), Vec::new(), Vec::new(), v.clone()),
-            };
+        let (new_bytes, new_u16, new_u32, new_u64): (
+            Vec<uint8>,
+            Vec<uint16>,
+            Vec<uint32>,
+            Vec<uint64>,
+        ) = match tag_data {
+            TagData::Bytes(v) => (v.clone(), Vec::new(), Vec::new(), Vec::new()),
+            TagData::U16(v) => (Vec::new(), v.clone(), Vec::new(), Vec::new()),
+            TagData::U32(v) => (Vec::new(), Vec::new(), v.clone(), Vec::new()),
+            TagData::U64(v) => (Vec::new(), Vec::new(), Vec::new(), v.clone()),
+        };
 
         if self.has_tag(tag_code) {
             let old_tag = self.required_tag(tag_code);
@@ -708,29 +712,33 @@ impl DngIfdUpdater {
                         match byte_swap_width {
                             1 => {
                                 for j in 0..tag_size {
-                                    stream
-                                        .put_uint8(new_bytes.get(j as usize).copied().unwrap_or(0))?;
+                                    stream.put_uint8(
+                                        new_bytes.get(j as usize).copied().unwrap_or(0),
+                                    )?;
                                 }
                             }
 
                             2 => {
                                 for j in 0..(tag_size >> 1) {
-                                    stream
-                                        .put_uint16(new_u16.get(j as usize).copied().unwrap_or(0))?;
+                                    stream.put_uint16(
+                                        new_u16.get(j as usize).copied().unwrap_or(0),
+                                    )?;
                                 }
                             }
 
                             4 => {
                                 for j in 0..(tag_size >> 2) {
-                                    stream
-                                        .put_uint32(new_u32.get(j as usize).copied().unwrap_or(0))?;
+                                    stream.put_uint32(
+                                        new_u32.get(j as usize).copied().unwrap_or(0),
+                                    )?;
                                 }
                             }
 
                             8 => {
                                 for j in 0..(tag_size >> 3) {
-                                    stream
-                                        .put_uint64(new_u64.get(j as usize).copied().unwrap_or(0))?;
+                                    stream.put_uint64(
+                                        new_u64.get(j as usize).copied().unwrap_or(0),
+                                    )?;
                                 }
                             }
 
@@ -1928,7 +1936,13 @@ impl<'s, 'a> DngFileUpdater<'s, 'a> {
             true,
         )?;
 
-        ifd0_new.update_string_tag(state, stream, dng_core::dng_tags::tcArtist, &exif.artist, true)?;
+        ifd0_new.update_string_tag(
+            state,
+            stream,
+            dng_core::dng_tags::tcArtist,
+            &exif.artist,
+            true,
+        )?;
 
         ifd0_new.update_string_tag(
             state,
@@ -1955,7 +1969,8 @@ impl<'s, 'a> DngFileUpdater<'s, 'a> {
 
         // OwnerName can be updated.
 
-        if exif.at_least_version_0230() || exif_new.has_tag(dng_core::dng_tags::tcCameraOwnerNameExif)
+        if exif.at_least_version_0230()
+            || exif_new.has_tag(dng_core::dng_tags::tcCameraOwnerNameExif)
         {
             exif_new.update_string_tag(
                 state,
@@ -2123,7 +2138,12 @@ impl<'s, 'a> DngFileUpdater<'s, 'a> {
             true,
         )?;
 
-        gps_new.update_rational_tag(state, stream, dng_core::dng_tags::tcGPSSpeed, &exif.gps_speed)?;
+        gps_new.update_rational_tag(
+            state,
+            stream,
+            dng_core::dng_tags::tcGPSSpeed,
+            &exif.gps_speed,
+        )?;
 
         gps_new.update_string_tag(
             state,
@@ -2133,7 +2153,12 @@ impl<'s, 'a> DngFileUpdater<'s, 'a> {
             true,
         )?;
 
-        gps_new.update_rational_tag(state, stream, dng_core::dng_tags::tcGPSTrack, &exif.gps_track)?;
+        gps_new.update_rational_tag(
+            state,
+            stream,
+            dng_core::dng_tags::tcGPSTrack,
+            &exif.gps_track,
+        )?;
 
         gps_new.update_string_tag(
             state,
@@ -2600,7 +2625,9 @@ fn update_metadata_inner(
                 if !big_table_index.has_entry(&fingerprint) {
                     let block_size = block.len() as uint32;
 
-                    updater.state.prepare_to_append(updater.stream, block_size as uint64)?;
+                    updater
+                        .state
+                        .prepare_to_append(updater.stream, block_size as uint64)?;
 
                     let block_offset = updater.stream.position();
 
@@ -2632,9 +2659,7 @@ fn update_metadata_inner(
 
         {
             let DngFileUpdater {
-                stream,
-                ifd0_new,
-                ..
+                stream, ifd0_new, ..
             } = updater;
 
             ifd0_new.parse_big_table_group_index(stream, &mut group_index)?;
@@ -2647,8 +2672,7 @@ fn update_metadata_inner(
         {
             let mut groups: Vec<(DngFingerprint, DngFingerprint)> = Vec::new();
 
-            for (group_digest, instance_digest) in updated_metadata.big_table_group_index().map()
-            {
+            for (group_digest, instance_digest) in updated_metadata.big_table_group_index().map() {
                 groups.push((*group_digest, *instance_digest));
             }
 
@@ -2692,9 +2716,10 @@ fn update_metadata_inner(
             }
         }
 
-        let xmp_block = updated_metadata
-            .xmp
-            .serialize(true, existing_size as usize, 0, false, false)?;
+        let xmp_block =
+            updated_metadata
+                .xmp
+                .serialize(true, existing_size as usize, 0, false, false)?;
 
         if xmp_block.logical_size() > 0 {
             let DngFileUpdater {
@@ -2762,9 +2787,7 @@ fn update_metadata_inner(
         }
 
         let DngFileUpdater {
-            stream,
-            ifd0_new,
-            ..
+            stream, ifd0_new, ..
         } = updater;
 
         ifd0_new.update_adobe_data(stream, &iptc_digest)?;
@@ -2785,9 +2808,7 @@ fn update_metadata_inner(
     // Update orientation tag.
 
     {
-        let orientation = negative
-            .compute_orientation(updated_metadata)
-            .get_tiff() as uint16;
+        let orientation = negative.compute_orientation(updated_metadata).get_tiff() as uint16;
 
         let DngFileUpdater {
             stream,
@@ -2838,15 +2859,27 @@ mod tests {
         stats.weights = vec![1.0f32, 1.0, 1.0];
 
         stats.weighted_samples = vec![
-            WeightedSample { frac: 0.25, value: 0.5 },
-            WeightedSample { frac: 0.5, value: 0.75 },
+            WeightedSample {
+                frac: 0.25,
+                value: 0.5,
+            },
+            WeightedSample {
+                frac: 0.5,
+                value: 0.75,
+            },
         ];
 
         stats.color_average = vec![0.1f32, 0.2, 0.3];
 
         stats.color_samples = vec![
-            ColorSample { frac: 0.5, values: vec![0.4, 0.5, 0.6] },
-            ColorSample { frac: 0.75, values: vec![0.7, 0.8, 0.9] },
+            ColorSample {
+                frac: 0.5,
+                values: vec![0.4, 0.5, 0.6],
+            },
+            ColorSample {
+                frac: 0.75,
+                values: vec![0.7, 0.8, 0.9],
+            },
         ];
 
         // Official semantics: 3 child tags for planeCount = 3.
@@ -2987,7 +3020,11 @@ mod tests {
         stream.put_uint32(8).unwrap(); // IFD0 offset
 
         main_ifd
-            .put(&mut stream, dng_core::dng_tiff_directory::offsetsRelativeToStream, 0)
+            .put(
+                &mut stream,
+                dng_core::dng_tiff_directory::offsetsRelativeToStream,
+                0,
+            )
             .unwrap();
 
         stream.flush().unwrap();
@@ -3017,7 +3054,10 @@ mod tests {
 
         updater.update_header().unwrap();
 
-        updater.state.apply_zero_ranges(&mut updater.stream).unwrap();
+        updater
+            .state
+            .apply_zero_ranges(&mut updater.stream)
+            .unwrap();
 
         stream.flush().unwrap();
 
@@ -3031,7 +3071,9 @@ mod tests {
 
         assert!(verifier.ifd0_new.has_tag(dng_core::dng_tags::tcSoftware));
 
-        let tag = *verifier.ifd0_new.existing_tag(dng_core::dng_tags::tcSoftware);
+        let tag = *verifier
+            .ifd0_new
+            .existing_tag(dng_core::dng_tags::tcSoftware);
 
         // ttAscii inline (10 chars + NUL <= 4? No: 11 > 4 → out-of-line).
 

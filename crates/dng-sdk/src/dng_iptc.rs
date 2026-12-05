@@ -150,7 +150,11 @@ impl DngIptc {
     }
 
     /// `ParseString (stream, s, charSet)`.
-    fn parse_string(stream: &mut DngStream, s: &mut DngString, char_set: u32) -> dng_core::DngResult<()> {
+    fn parse_string(
+        stream: &mut DngStream,
+        s: &mut DngString,
+        char_set: u32,
+    ) -> dng_core::DngResult<()> {
         let length = stream.get_uint16()?;
 
         let mut c = stream.get(length as uint32)?;
@@ -495,7 +499,13 @@ impl DngIptc {
         }
 
         for j in 0..self.keywords.count() {
-            Self::spool_string(&mut stream, self.keywords.get(j), kKeywordsSet, 64, char_set)?;
+            Self::spool_string(
+                &mut stream,
+                self.keywords.get(j),
+                kKeywordsSet,
+                64,
+                char_set,
+            )?;
         }
 
         Self::spool_string(
@@ -554,11 +564,23 @@ impl DngIptc {
             Self::spool_string(&mut stream, self.authors.get(j), kBylineSet, 32, char_set)?;
         }
 
-        Self::spool_string(&mut stream, &self.authors_position, kBylineTitleSet, 32, char_set)?;
+        Self::spool_string(
+            &mut stream,
+            &self.authors_position,
+            kBylineTitleSet,
+            32,
+            char_set,
+        )?;
         Self::spool_string(&mut stream, &self.city, kCitySet, 32, char_set)?;
         Self::spool_string(&mut stream, &self.location, kSublocationSet, 32, char_set)?;
         Self::spool_string(&mut stream, &self.state, kProvinceStateSet, 32, char_set)?;
-        Self::spool_string(&mut stream, &self.country_code, kCountryCodeSet, 3, char_set)?;
+        Self::spool_string(
+            &mut stream,
+            &self.country_code,
+            kCountryCodeSet,
+            3,
+            char_set,
+        )?;
         Self::spool_string(&mut stream, &self.country, kCountryNameSet, 64, char_set)?;
         Self::spool_string(
             &mut stream,

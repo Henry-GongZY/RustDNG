@@ -106,7 +106,10 @@ fn validate_file(options: &Options, path: &str) -> dng_core::DngResult<()> {
         println!("  IFD count       = {}", info.ifd_count());
         println!(
             "  camera model    = {}",
-            info.shared.unique_camera_model.get_str().unwrap_or("(none)")
+            info.shared
+                .unique_camera_model
+                .get_str()
+                .unwrap_or("(none)")
         );
         println!("  DNG version     = 0x{:08X}", info.shared.dng_version);
     }
@@ -175,7 +178,6 @@ fn validate_file(options: &Options, path: &str) -> dng_core::DngResult<()> {
             Ok(())
         };
 
-
         negative
             .read_stage1_image(&mut host, &mut stream, &mut info)
             .map_err(|err| {
@@ -189,28 +191,23 @@ fn validate_file(options: &Options, path: &str) -> dng_core::DngResult<()> {
 
         negative.validate_raw_image_digest(&mut host)?;
 
-        negative
-            .build_stage2_image(&mut host)
-            .map_err(|err| {
-                eprintln!("(failed at build_stage2_image: {err:?})");
-                err
-            })?;
+        negative.build_stage2_image(&mut host).map_err(|err| {
+            eprintln!("(failed at build_stage2_image: {err:?})");
+            err
+        })?;
 
         // C++ dng_validate dumps stage 2 right after the linearization.
 
         dump_stage(&options.dump_stage2, "stage2", negative.stage2_image())?;
 
-        negative
-            .build_stage3_image(&mut host, -1)
-            .map_err(|err| {
-                eprintln!("(failed at build_stage3_image: {err:?})");
-                err
-            })?;
+        negative.build_stage3_image(&mut host, -1).map_err(|err| {
+            eprintln!("(failed at build_stage3_image: {err:?})");
+            err
+        })?;
 
         // C++ dng_validate dumps stage 3 right after the demosaic.
 
         dump_stage(&options.dump_stage3, "stage3", negative.stage3_image())?;
-
 
         let describe = |name: &str, image: Option<&dng_core::ImageRef>| {
             match image {
@@ -349,7 +346,10 @@ fn validate_file(options: &Options, path: &str) -> dng_core::DngResult<()> {
 /// Binary PPM (P5 gray / P6 RGB) export for the rendered image.  The C++
 /// dng_validate writes TIFF dumps instead; PPM keeps the port dependency
 /// free while serving the same verification purpose.
-fn write_ppm(path: &str, image: &std::sync::RwLockReadGuard<dyn dng_core::DngImage>) -> dng_core::DngResult<()> {
+fn write_ppm(
+    path: &str,
+    image: &std::sync::RwLockReadGuard<dyn dng_core::DngImage>,
+) -> dng_core::DngResult<()> {
     use std::io::Write;
 
     let width = image.width();
@@ -373,16 +373,23 @@ fn write_ppm(path: &str, image: &std::sync::RwLockReadGuard<dyn dng_core::DngIma
 
     let samples = buf.as_u8_slice().ok_or_else(dng_core::program_error)?;
 
-    let file = std::fs::File::create(path).map_err(|_| dng_core::dng_exceptions::open_file_error())?;
+    let file =
+        std::fs::File::create(path).map_err(|_| dng_core::dng_exceptions::open_file_error())?;
 
     let mut writer = std::io::BufWriter::new(file);
 
     if planes == 3 {
-        write!(writer, "P6\n{} {}\n255\n", width, height).map_err(|_| dng_core::dng_exceptions::write_failure())?;
-        writer.write_all(samples).map_err(|_| dng_core::dng_exceptions::write_failure())?;
+        write!(writer, "P6\n{} {}\n255\n", width, height)
+            .map_err(|_| dng_core::dng_exceptions::write_failure())?;
+        writer
+            .write_all(samples)
+            .map_err(|_| dng_core::dng_exceptions::write_failure())?;
     } else {
-        write!(writer, "P5\n{} {}\n255\n", width, height).map_err(|_| dng_core::dng_exceptions::write_failure())?;
-        writer.write_all(samples).map_err(|_| dng_core::dng_exceptions::write_failure())?;
+        write!(writer, "P5\n{} {}\n255\n", width, height)
+            .map_err(|_| dng_core::dng_exceptions::write_failure())?;
+        writer
+            .write_all(samples)
+            .map_err(|_| dng_core::dng_exceptions::write_failure())?;
     }
 
     Ok(())

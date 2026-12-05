@@ -86,9 +86,8 @@ pub fn write_uniform_prefix_histogram(w: &mut BitWriter, alphabet_size: u32) {
     w.write_bits(0, 2);
 
     // CODE_LENGTH_ORDER = [1,2,3,4,0,5,17,6,16,7,8,9,10,11,12,13,14,15].
-    const CODE_LENGTH_ORDER: [u32; 18] = [
-        1, 2, 3, 4, 0, 5, 17, 6, 16, 7, 8, 9, 10, 11, 12, 13, 14, 15,
-    ];
+    const CODE_LENGTH_ORDER: [u32; 18] =
+        [1, 2, 3, 4, 0, 5, 17, 6, 16, 7, 8, 9, 10, 11, 12, 13, 14, 15];
     for &sym in CODE_LENGTH_ORDER.iter() {
         if sym == len {
             // base = 3 -> code length 2 for this symbol.
@@ -127,7 +126,7 @@ pub fn write_entropy_config(
         // simple dist branch: 1 bool, nbits = 0 (2 bits), num_dist × 0 bits.
         w.write_bits(1, 1); // simple
         w.write_bits(0, 2); // nbits = 0 -> every cluster reads 0 bits (value 0)
-        // num_dist clusters, each 0 bits (all cluster 0). No writes.
+                            // num_dist clusters, each 0 bits (all cluster 0). No writes.
     }
 
     // use_prefix_code = true.
@@ -250,7 +249,11 @@ pub fn build_huffman_code(freqs: &[u64], max_len: u8) -> HuffmanCode {
             kraft += 1u32 << (max_len - l);
         }
     }
-    debug_assert_eq!(kraft, 1u32 << max_len, "package-merge produced incomplete code");
+    debug_assert_eq!(
+        kraft,
+        1u32 << max_len,
+        "package-merge produced incomplete code"
+    );
     lengths.copy_from_slice(&lens);
     let codes = canonical_codes(&lengths);
     HuffmanCode { lengths, codes }
@@ -502,7 +505,13 @@ pub fn write_entropy_config_huffman(
 ///
 /// A zero code length is only valid for single-symbol histograms (the
 /// decoder's `single_symbol` path consumes 0 bits).
-pub fn write_huffman_token(w: &mut BitWriter, code: &HuffmanCode, sym: u32, rest: u64, rest_bits: usize) {
+pub fn write_huffman_token(
+    w: &mut BitWriter,
+    code: &HuffmanCode,
+    sym: u32,
+    rest: u64,
+    rest_bits: usize,
+) {
     let len = code.lengths[sym as usize];
     debug_assert!(len > 0 || code.used_symbols() <= 1);
     if len > 0 {
@@ -599,7 +608,10 @@ mod tests {
         let bits = w.bit_len();
         // Config overhead only (lz77 + clusters + prefix flag + int config +
         // counts + simple histogram) — well under 40 bits.
-        assert!(bits < 40, "single-symbol histogram stream too large: {bits} bits");
+        assert!(
+            bits < 40,
+            "single-symbol histogram stream too large: {bits} bits"
+        );
 
         let bytes = w.finish();
         let mut bs = jxl_bitstream::Bitstream::new(&bytes);
@@ -612,85 +624,85 @@ mod tests {
     }
 }
 
-    #[test]
-    fn huffman_fuzz_distributions() {
-        // Fuzz the histogram writer over many skewed distributions: write
-        // N random values, decode through jxl-coding, require exact recovery.
-        let mut state = 0xA5A5_5A5A_A5A5_5A5Au64;
-        let lcg = |state: &mut u64| -> f32 {
-            *state = state
-                .wrapping_mul(6364136223846793005)
-                .wrapping_add(1442695040888963407);
-            ((*state >> 32) as u32) as f32 / u32::MAX as f32
-        };
-        for trial in 0..200u32 {
-            let alphabet = 33u32;
-            let config = IntegerConfig::simple(5);
-            // Random skewed frequencies over a random symbol subset.
-            // Frequencies over hybrid-uint TOKENS (not raw values): tokens
-            // >= split carry extra bits, exactly like the VarDCT AC stream.
-            let split = 1u32 << config.split_exponent;
-            let max_token = alphabet - 1;
-            let mut token_used: Vec<u32> = Vec::new();
-            for t in 0..=max_token {
-                if (lcg(&mut state) < 0.7 || t >= split) && t < split + 12 {
-                    token_used.push(t);
-                }
+#[test]
+fn huffman_fuzz_distributions() {
+    // Fuzz the histogram writer over many skewed distributions: write
+    // N random values, decode through jxl-coding, require exact recovery.
+    let mut state = 0xA5A5_5A5A_A5A5_5A5Au64;
+    let lcg = |state: &mut u64| -> f32 {
+        *state = state
+            .wrapping_mul(6364136223846793005)
+            .wrapping_add(1442695040888963407);
+        ((*state >> 32) as u32) as f32 / u32::MAX as f32
+    };
+    for trial in 0..200u32 {
+        let alphabet = 33u32;
+        let config = IntegerConfig::simple(5);
+        // Random skewed frequencies over a random symbol subset.
+        // Frequencies over hybrid-uint TOKENS (not raw values): tokens
+        // >= split carry extra bits, exactly like the VarDCT AC stream.
+        let split = 1u32 << config.split_exponent;
+        let max_token = alphabet - 1;
+        let mut token_used: Vec<u32> = Vec::new();
+        for t in 0..=max_token {
+            if (lcg(&mut state) < 0.7 || t >= split) && t < split + 12 {
+                token_used.push(t);
             }
-            if token_used.len() < 2 {
-                continue;
-            }
-            let mut freqs = vec![0u64; alphabet as usize];
-            let used_count = token_used.len();
-            let mut total = 0u64;
-            for &t in &token_used {
-                let f = 1 + (lcg(&mut state) * lcg(&mut state) * 4000.0) as u64;
-                freqs[t as usize] += f;
-                total += f;
-            }
-            if freqs.iter().filter(|&&f| f > 0).count() < 2 {
-                continue;
-            }
-            let code = build_huffman_code(&freqs, 15);
-            if trial == 4 {
-                eprintln!("trial 4 freqs: {:?}", freqs);
-                eprintln!("trial 4 lengths: {:?}", code.lengths);
-                eprintln!("trial 4 codes: {:?}", code.codes);
-            }
-            // Generate values from the distribution.
-            let mut cdf: Vec<(u32, f64)> = Vec::new();
-            let mut acc = 0.0f64;
-            for (sym, &f) in freqs.iter().enumerate() {
-                if f > 0 {
-                    acc += f as f64 / total as f64;
-                    cdf.push((sym as u32, acc));
-                }
-            }
-            let n = 3000;
-            let mut values = Vec::with_capacity(n);
-            for _ in 0..n {
-                let r = lcg(&mut state) as f64;
-                let sym = cdf
-                    .iter()
-                    .find(|(_, c)| r <= *c)
-                    .unwrap_or_else(|| cdf.last().unwrap())
-                    .0;
-                values.push(sym);
-            }
-            let mut w = BitWriter::new();
-            write_entropy_config_huffman(&mut w, 1, alphabet, &config, &code).expect("config");
-            for &sym in &values {
-                let t = encode_uint(&config, sym);
-                write_huffman_token(&mut w, &code, t.token, t.rest, t.rest_bits);
-            }
-            let bytes = w.finish();
-            let mut bs = jxl_bitstream::Bitstream::new(&bytes);
-            let mut dec = jxl_coding::Decoder::parse(&mut bs, 1).expect("parse");
-            dec.begin(&mut bs).expect("begin");
-            for (i, &sym) in values.iter().enumerate() {
-                let got = dec.read_varint(&mut bs, 0).expect("read");
-                assert_eq!(got, sym, "trial {trial} value #{i} (used {used_count})");
-            }
-            dec.finalize().expect("finalize");
         }
+        if token_used.len() < 2 {
+            continue;
+        }
+        let mut freqs = vec![0u64; alphabet as usize];
+        let used_count = token_used.len();
+        let mut total = 0u64;
+        for &t in &token_used {
+            let f = 1 + (lcg(&mut state) * lcg(&mut state) * 4000.0) as u64;
+            freqs[t as usize] += f;
+            total += f;
+        }
+        if freqs.iter().filter(|&&f| f > 0).count() < 2 {
+            continue;
+        }
+        let code = build_huffman_code(&freqs, 15);
+        if trial == 4 {
+            eprintln!("trial 4 freqs: {:?}", freqs);
+            eprintln!("trial 4 lengths: {:?}", code.lengths);
+            eprintln!("trial 4 codes: {:?}", code.codes);
+        }
+        // Generate values from the distribution.
+        let mut cdf: Vec<(u32, f64)> = Vec::new();
+        let mut acc = 0.0f64;
+        for (sym, &f) in freqs.iter().enumerate() {
+            if f > 0 {
+                acc += f as f64 / total as f64;
+                cdf.push((sym as u32, acc));
+            }
+        }
+        let n = 3000;
+        let mut values = Vec::with_capacity(n);
+        for _ in 0..n {
+            let r = lcg(&mut state) as f64;
+            let sym = cdf
+                .iter()
+                .find(|(_, c)| r <= *c)
+                .unwrap_or_else(|| cdf.last().unwrap())
+                .0;
+            values.push(sym);
+        }
+        let mut w = BitWriter::new();
+        write_entropy_config_huffman(&mut w, 1, alphabet, &config, &code).expect("config");
+        for &sym in &values {
+            let t = encode_uint(&config, sym);
+            write_huffman_token(&mut w, &code, t.token, t.rest, t.rest_bits);
+        }
+        let bytes = w.finish();
+        let mut bs = jxl_bitstream::Bitstream::new(&bytes);
+        let mut dec = jxl_coding::Decoder::parse(&mut bs, 1).expect("parse");
+        dec.begin(&mut bs).expect("begin");
+        for (i, &sym) in values.iter().enumerate() {
+            let got = dec.read_varint(&mut bs, 0).expect("read");
+            assert_eq!(got, sym, "trial {trial} value #{i} (used {used_count})");
+        }
+        dec.finalize().expect("finalize");
     }
+}

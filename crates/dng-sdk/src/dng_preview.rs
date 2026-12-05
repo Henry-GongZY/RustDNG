@@ -27,9 +27,8 @@ use dng_core::dng_tag_values::{
     cacheVersionDefault, ccDeflate, ccJPEG, ccJXL, ccLossyJPEG, cpFloatingPoint,
     cpHorizontalDifference, cpNullPredictor, piBlackIsZero, piDepth, piLinearRaw,
     piPhotometricMask, piRGB, piTransparencyMask, piYCbCr, previewColorSpace_MaxEnum,
-    sfAltPreviewImage,
-    sfDepthMap, sfFloatingPoint, sfPreviewDepthMap, sfPreviewImage, sfPreviewMask,
-    sfPreviewSemanticMask, sfSemanticMask, sfUnsignedInteger,
+    sfAltPreviewImage, sfDepthMap, sfFloatingPoint, sfPreviewDepthMap, sfPreviewImage,
+    sfPreviewMask, sfPreviewSemanticMask, sfSemanticMask, sfUnsignedInteger,
 };
 use dng_core::dng_types::{int32, real32, real64, uint32, uint64};
 use dng_core::DngResult;
@@ -277,7 +276,8 @@ impl DngPreview {
         &mut self,
         encode_tiles: &mut dyn FnMut(
             &DngIfd,
-        ) -> DngResult<crate::dng_jpeg_image::DngCompressedImageTiles>,
+        )
+            -> DngResult<crate::dng_jpeg_image::DngCompressedImageTiles>,
     ) -> DngResult<()> {
         if self.ifd.compression == ccJXL
             || self.ifd.compression == ccLossyJPEG
@@ -381,7 +381,8 @@ impl DngPreview {
         &mut self,
         encode_tiles: &mut dyn FnMut(
             &DngIfd,
-        ) -> DngResult<crate::dng_jpeg_image::DngCompressedImageTiles>,
+        )
+            -> DngResult<crate::dng_jpeg_image::DngCompressedImageTiles>,
     ) -> DngResult<()> {
         self.ifd.compression = ccLossyJPEG;
 
@@ -497,14 +498,15 @@ pub struct MaskPreviewExtra {
 
 impl MaskPreviewExtra {
     pub fn new() -> Self {
-        MaskPreviewExtra { compression_quality: -1 }
+        MaskPreviewExtra {
+            compression_quality: -1,
+        }
     }
 }
 
 /// Extra fields of `dng_semantic_mask_preview`.
 #[derive(Debug, Default)]
 pub struct SemanticMaskPreviewExtra {
-
     /// `fName`.
     pub name: dng_core::dng_string::DngString,
     /// `fInstanceID`.
@@ -526,7 +528,10 @@ pub struct DepthPreviewExtra {
 
 impl DepthPreviewExtra {
     pub fn new() -> Self {
-        DepthPreviewExtra { compression_quality: -1, full_resolution: false }
+        DepthPreviewExtra {
+            compression_quality: -1,
+            full_resolution: false,
+        }
     }
 }
 
@@ -788,14 +793,8 @@ pub const CACHE_VERSION_DEFAULT: uint32 = cacheVersionDefault;
 
 // JPEG preview YCbCr coefficient constants (dng_jpeg_preview_tag_set).
 pub const YCBCR_COEFFICIENTS: [(uint32, uint32); 3] = [(299, 1000), (587, 1000), (114, 1000)];
-pub const REFERENCE_BLACK_WHITE: [(uint32, uint32); 6] = [
-    (0, 1),
-    (255, 1),
-    (128, 1),
-    (255, 1),
-    (128, 1),
-    (255, 1),
-];
+pub const REFERENCE_BLACK_WHITE: [(uint32, uint32); 6] =
+    [(0, 1), (255, 1), (128, 1), (255, 1), (128, 1), (255, 1)];
 
 #[cfg(test)]
 mod tests {
@@ -904,14 +903,35 @@ mod tests {
         assert_eq!(&data[0..4], b"8BIM");
         assert_eq!(u16::from_be_bytes([data[4], data[5]]), 1036);
         assert_eq!(u16::from_be_bytes([data[6], data[7]]), 0);
-        assert_eq!(u32::from_be_bytes([data[8], data[9], data[10], data[11]]), 31);
+        assert_eq!(
+            u32::from_be_bytes([data[8], data[9], data[10], data[11]]),
+            31
+        );
         // 1, width 4, height 2, widthBytes 4, widthBytes*height 8, size 3
-        assert_eq!(u32::from_be_bytes([data[12], data[13], data[14], data[15]]), 1);
-        assert_eq!(u32::from_be_bytes([data[16], data[17], data[18], data[19]]), 4);
-        assert_eq!(u32::from_be_bytes([data[20], data[21], data[22], data[23]]), 2);
-        assert_eq!(u32::from_be_bytes([data[24], data[25], data[26], data[27]]), 12);
-        assert_eq!(u32::from_be_bytes([data[28], data[29], data[30], data[31]]), 24);
-        assert_eq!(u32::from_be_bytes([data[32], data[33], data[34], data[35]]), 3);
+        assert_eq!(
+            u32::from_be_bytes([data[12], data[13], data[14], data[15]]),
+            1
+        );
+        assert_eq!(
+            u32::from_be_bytes([data[16], data[17], data[18], data[19]]),
+            4
+        );
+        assert_eq!(
+            u32::from_be_bytes([data[20], data[21], data[22], data[23]]),
+            2
+        );
+        assert_eq!(
+            u32::from_be_bytes([data[24], data[25], data[26], data[27]]),
+            12
+        );
+        assert_eq!(
+            u32::from_be_bytes([data[28], data[29], data[30], data[31]]),
+            24
+        );
+        assert_eq!(
+            u32::from_be_bytes([data[32], data[33], data[34], data[35]]),
+            3
+        );
         assert_eq!(u16::from_be_bytes([data[36], data[37]]), 24);
         assert_eq!(u16::from_be_bytes([data[38], data[39]]), 1);
         // Data + pad byte (compressedSize 3 is odd).
@@ -1099,7 +1119,7 @@ mod tests {
         assert!(!tags.has_settings_digest);
         assert!(!tags.has_raw_to_preview_gain); // gain == 1.0
         assert!(tags.has_cache_version); // cacheVersionDefault = 256 != 0
-        // colorSpace Unknown (0) != MaxEnum → the tag IS added.
+                                         // colorSpace Unknown (0) != MaxEnum → the tag IS added.
         assert!(tags.has_color_space);
 
         preview.info.raw_to_preview_gain = 2.0;

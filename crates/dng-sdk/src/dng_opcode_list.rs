@@ -13,14 +13,14 @@
 // The C++ list owns raw `dng_opcode *` pointers; the port stores
 // `Box<dyn DngOpcode>` entries.
 
-use dng_core::{
-    bad_format, dngVersion_None, max_uint32, DngHost, DngResult, DngStream, DngURational, uint32,
-};
+use crate::dng_negative::DngNegative;
+use crate::dng_opcodes::{dngOpcode_Private, DngOpcode};
 use dng_core::dng_memory::DngMemoryBlock;
 use dng_core::dng_memory_stream::DngMemoryStream;
 use dng_core::dng_stream::TempBigEndian;
-use crate::dng_negative::DngNegative;
-use crate::dng_opcodes::{DngOpcode, dngOpcode_Private};
+use dng_core::{
+    bad_format, dngVersion_None, max_uint32, uint32, DngHost, DngResult, DngStream, DngURational,
+};
 
 /// Port of `dng_opcode_list`.
 #[derive(Default)]
@@ -152,9 +152,8 @@ impl DngOpcodeList {
             if opcode.about_to_apply(host, negative, &image_bounds, image_planes)? {
                 opcode.apply(host, negative, image)?;
 
-                prev_opcode_was_optional_warp_rectilinear2 =
-                    opcode.optional()
-                        && opcode.opcode_id() == crate::dng_opcodes::dngOpcode_WarpRectilinear2;
+                prev_opcode_was_optional_warp_rectilinear2 = opcode.optional()
+                    && opcode.opcode_id() == crate::dng_opcodes::dngOpcode_WarpRectilinear2;
             }
         }
 
@@ -321,7 +320,10 @@ mod tests {
 
         assert!(list.not_empty());
         assert_eq!(list.count(), 1);
-        assert_eq!(list.entry(0).opcode_id(), crate::dng_opcodes::dngOpcode_TrimBounds);
+        assert_eq!(
+            list.entry(0).opcode_id(),
+            crate::dng_opcodes::dngOpcode_TrimBounds
+        );
         assert_eq!(list.entry(0).stage(), 2);
     }
 
@@ -363,7 +365,9 @@ mod tests {
         let mut stream = DngMemoryStream::with_page_size(64).stream();
         stream.set_big_endian(true);
         stream.put_uint32(1).unwrap();
-        stream.put_uint32(crate::dng_opcodes::dngOpcode_TrimBounds).unwrap();
+        stream
+            .put_uint32(crate::dng_opcodes::dngOpcode_TrimBounds)
+            .unwrap();
         // TrimBounds data: 4 * int32 = 16 bytes.
         for _ in 0..16 {
             stream.put_uint8(0).unwrap();
@@ -443,7 +447,10 @@ mod tests {
         // Original bounds (1,1)-(9,9): header is 16 bytes, then dataSize (4),
         // then 4 x int32 (matching the C++ spool layout).
         let block0 = list.spool().unwrap().unwrap();
-        assert_eq!(&block0.buffer()[20..36], &[0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 9, 0, 0, 0, 9]);
+        assert_eq!(
+            &block0.buffer()[20..36],
+            &[0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 9, 0, 0, 0, 9]
+        );
 
         // 2/1 scales area-spec-based opcodes only. TrimBounds has no
         // ApplyAreaScale override in C++ (base is a no-op), so its bounds
@@ -451,6 +458,9 @@ mod tests {
         list.apply_area_scale(DngURational { n: 2, d: 1 });
 
         let block = list.spool().unwrap().unwrap();
-        assert_eq!(&block.buffer()[20..36], &[0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 9, 0, 0, 0, 9]);
+        assert_eq!(
+            &block.buffer()[20..36],
+            &[0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0, 9, 0, 0, 0, 9]
+        );
     }
 }

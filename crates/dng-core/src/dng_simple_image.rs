@@ -105,7 +105,13 @@ impl DngSimpleImage {
 
     /// Test helper: write a u8 pixel directly (mirrors a dirty tile write).
     #[cfg(test)]
-    pub fn plane_write_u8(&self, row: int32, col: int32, plane: uint32, value: uint8) -> DngResult<()> {
+    pub fn plane_write_u8(
+        &self,
+        row: int32,
+        col: int32,
+        plane: uint32,
+        value: uint8,
+    ) -> DngResult<()> {
         let mut state = self.state.write().unwrap();
         state.buffer.dirty_pixel_u8(row, col, plane, value)
     }
@@ -175,7 +181,13 @@ impl DngImage for DngSimpleImage {
             DngPixelBuffer::allocate_data(buffer.area, buffer.planes, buffer.pixel_type)?,
         )?;
 
-        temp.copy_area(&state.buffer, buffer.area, buffer.plane, buffer.plane, buffer.planes)?;
+        temp.copy_area(
+            &state.buffer,
+            buffer.area,
+            buffer.plane,
+            buffer.plane,
+            buffer.planes,
+        )?;
 
         // Move the copied pixels into the caller's buffer.
         buffer.data = temp.data;
@@ -187,9 +199,13 @@ impl DngImage for DngSimpleImage {
     fn do_put(&self, buffer: &DngPixelBuffer) -> DngResult<()> {
         let mut state = self.state.write().unwrap();
 
-        state
-            .buffer
-            .copy_area(buffer, buffer.area, buffer.plane, buffer.plane, buffer.planes)
+        state.buffer.copy_area(
+            buffer,
+            buffer.area,
+            buffer.plane,
+            buffer.plane,
+            buffer.planes,
+        )
     }
 
     /// `dng_simple_image::Trim (r)`.
@@ -242,7 +258,11 @@ impl DngImage for DngSimpleImage {
         // Read every destination pixel from the source with the C++ mapping.
         let src = &state.buffer;
 
-        let (flip_h, flip_v, flip_d) = (orientation.flip_h(), orientation.flip_v(), orientation.flip_d());
+        let (flip_h, flip_v, flip_d) = (
+            orientation.flip_h(),
+            orientation.flip_v(),
+            orientation.flip_d(),
+        );
 
         for row in 0..rotated_area.h() as i64 {
             for col in 0..rotated_area.w() as i64 {
@@ -265,7 +285,11 @@ impl DngImage for DngSimpleImage {
                     };
 
                     let si = src.pixel_element_index_public(srow, scol, plane as uint32)?;
-                    let di = rotated.pixel_element_index_public(row as int32, col as int32, plane as uint32)?;
+                    let di = rotated.pixel_element_index_public(
+                        row as int32,
+                        col as int32,
+                        plane as uint32,
+                    )?;
 
                     match pixel_type {
                         crate::dng_tag_types::ttByte => {
@@ -327,8 +351,8 @@ fn sub_buffer_view(buffer: &DngPixelBuffer, area: DngRect) -> DngResult<DngPixel
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::dng_tag_types::{ttByte, ttFloat, ttShort};
     use crate::dng_image::EdgeOption;
+    use crate::dng_tag_types::{ttByte, ttFloat, ttShort};
 
     #[test]
     fn create_and_fill() {

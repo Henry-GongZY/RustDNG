@@ -12,9 +12,9 @@
 // illuminant white points, illuminant data (xy or spectral) and the triple
 // illuminant weighting used by DNG 1.6+ dual/triple-illuminant profiles.
 
+use crate::dng_1d_function::Dng1dFunction;
 use crate::dng_errors::{DngError, DngResult};
 use crate::dng_exceptions::bad_format;
-use crate::dng_1d_function::Dng1dFunction;
 use crate::dng_matrix::{vector_3, DngVector};
 use crate::dng_rational::DngURational;
 use crate::dng_temperature::DngTemperature;
@@ -495,7 +495,6 @@ pub static kCIEStdObserver2Degree: [[real64; 3]; 471] = [
     [0.000001251141, 0.00000045181, 0.0],
 ];
 
-
 /// Port of `dng_xy_coord`.
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct DngXyCoord {
@@ -597,12 +596,7 @@ pub fn xy_to_xyz(coord: &DngXyCoord) -> DngVector {
         temp.y *= scale;
     }
 
-    vector_3(
-        temp.x / temp.y,
-        1.0,
-        (1.0 - temp.x - temp.y) / temp.y,
-    )
-    .unwrap()
+    vector_3(temp.x / temp.y, 1.0, (1.0 - temp.x - temp.y) / temp.y).unwrap()
 }
 
 /// `PCStoXY ()` — ICC XYZ profile connection space white point.
@@ -694,7 +688,9 @@ impl DngIlluminantData {
                 if let Some(other) = other {
                     result = other.clone();
                 } else {
-                    return Err(DngError::Unsupported("Missing otherDataPtr for lsOther".to_string()));
+                    return Err(DngError::Unsupported(
+                        "Missing otherDataPtr for lsOther".to_string(),
+                    ));
                 }
             }
             _ => set(&mut result, d50_xy_coord())?,
@@ -781,10 +777,14 @@ impl DngIlluminantData {
             return Err(DngError::Unsupported("Invalid lambdaSpacing".to_string()));
         }
         if data.len() < crate::dng_sdk_limits::kMinSpectrumSamples as usize {
-            return Err(DngError::Unsupported("Too few spectral samples".to_string()));
+            return Err(DngError::Unsupported(
+                "Too few spectral samples".to_string(),
+            ));
         }
         if data.len() > crate::dng_sdk_limits::kMaxSpectrumSamples as usize {
-            return Err(DngError::Unsupported("Too many spectral samples".to_string()));
+            return Err(DngError::Unsupported(
+                "Too many spectral samples".to_string(),
+            ));
         }
 
         self.is_spectrum = true;
@@ -810,7 +810,7 @@ impl DngIlluminantData {
         stream: &mut crate::dng_stream::DngStream,
         tag_count: uint32,
     ) -> DngResult<()> {
-        use crate::dng_tag_types::{ttRational};
+        use crate::dng_tag_types::ttRational;
 
         let stream_type = stream.get_uint16()?;
 
@@ -827,7 +827,9 @@ impl DngIlluminantData {
         } else if stream_type == 1 {
             let num_samples = stream.get_uint32()?;
 
-            if !(crate::dng_sdk_limits::kMinSpectrumSamples..=crate::dng_sdk_limits::kMaxSpectrumSamples).contains(&num_samples)
+            if !(crate::dng_sdk_limits::kMinSpectrumSamples
+                ..=crate::dng_sdk_limits::kMaxSpectrumSamples)
+                .contains(&num_samples)
             {
                 return Err(bad_format()); // "invalid sample count for illuminant spectrum data"
             }
@@ -1069,7 +1071,8 @@ mod tests {
 
     #[test]
     fn standard_illuminants() {
-        let a = DngIlluminantData::from_light(crate::dng_tag_values::lsStandardLightA, None).unwrap();
+        let a =
+            DngIlluminantData::from_light(crate::dng_tag_values::lsStandardLightA, None).unwrap();
         // SetWhiteXY quantizes through dng_urational (32768^2 denominator).
         assert!((a.white_xy().x - 0.4476).abs() < 1e-8);
 
@@ -1084,7 +1087,8 @@ mod tests {
 
     #[test]
     fn triple_illuminant_weights() {
-        let l1 = DngIlluminantData::from_light(crate::dng_tag_values::lsStandardLightA, None).unwrap();
+        let l1 =
+            DngIlluminantData::from_light(crate::dng_tag_values::lsStandardLightA, None).unwrap();
         let l2 = DngIlluminantData::from_light(crate::dng_tag_values::lsD65, None).unwrap();
         let l3 = DngIlluminantData::from_light(crate::dng_tag_values::lsD50, None).unwrap();
 

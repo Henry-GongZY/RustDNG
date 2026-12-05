@@ -28,8 +28,8 @@ use dng_core::dng_memory::DngMemoryBlock;
 use dng_core::dng_memory_stream::DngMemoryStream;
 use dng_core::dng_stream::DngStream;
 use dng_core::dng_types::{uint32, uint64, uint8};
-use dng_core::DngResult;
 use dng_core::zlib;
+use dng_core::DngResult;
 
 // ---------------------------------------------------------------------------
 // Big table type enum (BigTableTypeEnum)
@@ -53,22 +53,19 @@ pub const btt_PackedImageTable: uint32 = 5;
 // ---------------------------------------------------------------------------
 
 /// `kEncodeTable` from `dng_big_table::EncodeAsString`.
-pub const K_ENCODE_TABLE: &[u8; 85] = b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWX\
+pub const K_ENCODE_TABLE: &[u8; 85] =
+    b"0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWX\
 YZ.-:+=^!/*?`'|()[]{}@%$#";
 
 /// `kDecodeTable` from `dng_big_table::ASCIItoBinary` (96 entries, ASCII
 /// 32..127; 0xFF = invalid).
 pub const K_DECODE_TABLE: [uint8; 96] = [
-    0xFF, 0x44, 0xFF, 0x54, 0x53, 0x52, 0xFF, 0x49, 0x4B, 0x4C, 0x46, 0x41,
-    0xFF, 0x3F, 0x3E, 0x45,
-    0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09,
-    0x40, 0xFF, 0xFF, 0x42, 0xFF, 0x47, 0x51,
-    0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F,
-    0x30, 0x31, 0x32, 0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D,
-    0x4D, 0xFF, 0x4E, 0x43, 0xFF, 0x48,
-    0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17,
-    0x18, 0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23,
-    0x4F, 0x4A, 0x50, 0xFF, 0xFF,
+    0xFF, 0x44, 0xFF, 0x54, 0x53, 0x52, 0xFF, 0x49, 0x4B, 0x4C, 0x46, 0x41, 0xFF, 0x3F, 0x3E, 0x45,
+    0x00, 0x01, 0x02, 0x03, 0x04, 0x05, 0x06, 0x07, 0x08, 0x09, 0x40, 0xFF, 0xFF, 0x42, 0xFF, 0x47,
+    0x51, 0x24, 0x25, 0x26, 0x27, 0x28, 0x29, 0x2A, 0x2B, 0x2C, 0x2D, 0x2E, 0x2F, 0x30, 0x31, 0x32,
+    0x33, 0x34, 0x35, 0x36, 0x37, 0x38, 0x39, 0x3A, 0x3B, 0x3C, 0x3D, 0x4D, 0xFF, 0x4E, 0x43, 0xFF,
+    0x48, 0x0A, 0x0B, 0x0C, 0x0D, 0x0E, 0x0F, 0x10, 0x11, 0x12, 0x13, 0x14, 0x15, 0x16, 0x17, 0x18,
+    0x19, 0x1A, 0x1B, 0x1C, 0x1D, 0x1E, 0x1F, 0x20, 0x21, 0x22, 0x23, 0x4F, 0x4A, 0x50, 0xFF, 0xFF,
 ];
 
 /// Port of `dng_big_table::ASCIItoBinary` — decodes the Z85-like text
@@ -425,12 +422,10 @@ impl DngBigTableIndex {
         table_size: uint32,
         table_offset: uint64,
     ) {
-        self.map
-            .entry(fingerprint)
-            .or_insert(BigTableIndexEntry {
-                table_size,
-                table_offset,
-            });
+        self.map.entry(fingerprint).or_insert(BigTableIndexEntry {
+            table_size,
+            table_offset,
+        });
     }
 }
 
@@ -850,11 +845,7 @@ impl DngRgbTable {
         for s in &self.samples {
             printer.process(&s.to_le_bytes());
         }
-        printer.process(&[
-            self.primaries as u8,
-            self.gamma as u8,
-            self.gamut as u8,
-        ]);
+        printer.process(&[self.primaries as u8, self.gamma as u8, self.gamut as u8]);
         printer.process(&self.flags.to_le_bytes());
         self.fingerprint = *printer.result();
     }
@@ -923,8 +914,7 @@ impl DngMaskedRgbTable {
         let semantic_name = DngString::from_bytes(&name_bytes);
 
         let divisions = stream.get_uint8()? as uint32;
-        if !(DngRgbTable::K_MIN_DIVISIONS_3D..=DngRgbTable::K_MAX_DIVISIONS_3D)
-            .contains(&divisions)
+        if !(DngRgbTable::K_MIN_DIVISIONS_3D..=DngRgbTable::K_MAX_DIVISIONS_3D).contains(&divisions)
         {
             return Err(bad_format());
         }
@@ -1251,9 +1241,9 @@ impl DngRgbToRgbTableData {
                 RgbTableGamma::SRgb => Some(Box::new(DngFunctionGammaEncodeSRGB)),
                 RgbTableGamma::Gamma1_8 => Some(Box::new(DngFunctionGammaEncode1_8)),
                 RgbTableGamma::Gamma2_2 => Some(Box::new(DngFunctionGammaEncode2_2)),
-                RgbTableGamma::Rec2020 => {
-                    Some(Box::new(StaticGammaRef(DngFunctionGammaEncodeRec709::get())))
-                }
+                RgbTableGamma::Rec2020 => Some(Box::new(StaticGammaRef(
+                    DngFunctionGammaEncodeRec709::get(),
+                ))),
             }
         };
 
@@ -1335,9 +1325,12 @@ impl DngRgbToRgbTableData {
                 let (mut gd_r, mut gd_g, mut gd_b) = (0.0f32, 0.0f32, 0.0f32);
 
                 if has_matrix {
-                    let mut rr = r * em.get(0, 0) as f32 + g * em.get(0, 1) as f32 + b * em.get(0, 2) as f32;
-                    let mut gg = r * em.get(1, 0) as f32 + g * em.get(1, 1) as f32 + b * em.get(1, 2) as f32;
-                    let mut bb = r * em.get(2, 0) as f32 + g * em.get(2, 1) as f32 + b * em.get(2, 2) as f32;
+                    let mut rr =
+                        r * em.get(0, 0) as f32 + g * em.get(0, 1) as f32 + b * em.get(0, 2) as f32;
+                    let mut gg =
+                        r * em.get(1, 0) as f32 + g * em.get(1, 1) as f32 + b * em.get(1, 2) as f32;
+                    let mut bb =
+                        r * em.get(2, 0) as f32 + g * em.get(2, 1) as f32 + b * em.get(2, 2) as f32;
                     if support_overrange {
                         rr = encode_overrange_rgb(rr);
                         gg = encode_overrange_rgb(gg);
@@ -1372,9 +1365,12 @@ impl DngRgbToRgbTableData {
                         g = decode_overrange_rgb(g);
                         b = decode_overrange_rgb(b);
                     }
-                    let mut r_dst = r * dm.get(0, 0) as f32 + g * dm.get(0, 1) as f32 + b * dm.get(0, 2) as f32;
-                    let mut g_dst = r * dm.get(1, 0) as f32 + g * dm.get(1, 1) as f32 + b * dm.get(1, 2) as f32;
-                    let mut b_dst = r * dm.get(2, 0) as f32 + g * dm.get(2, 1) as f32 + b * dm.get(2, 2) as f32;
+                    let mut r_dst =
+                        r * dm.get(0, 0) as f32 + g * dm.get(0, 1) as f32 + b * dm.get(0, 2) as f32;
+                    let mut g_dst =
+                        r * dm.get(1, 0) as f32 + g * dm.get(1, 1) as f32 + b * dm.get(1, 2) as f32;
+                    let mut b_dst =
+                        r * dm.get(2, 0) as f32 + g * dm.get(2, 1) as f32 + b * dm.get(2, 2) as f32;
                     if !support_overrange {
                         r_dst = pin_real32(0.0, r_dst, 1.0);
                         g_dst = pin_real32(0.0, g_dst, 1.0);
@@ -1751,9 +1747,7 @@ mod tests {
     #[test]
     fn ascii_binary_roundtrip() {
         for len in [4usize, 8, 12, 16, 20, 100, 256, 1024] {
-            let data: Vec<uint8> = (0..len)
-                .map(|i| ((i * 37 + 11) & 0xFF) as uint8)
-                .collect();
+            let data: Vec<uint8> = (0..len).map(|i| ((i * 37 + 11) & 0xFF) as uint8).collect();
 
             let ascii = binary_to_ascii(&data);
             let decoded = ascii_to_binary(&ascii);
@@ -1957,14 +1951,7 @@ mod tests {
 
         let mut decoded = TestTable::new(&[]); // compressed decode target
         assert!(
-            read_table_from_xmp(
-                &mut decoded,
-                &reparsed,
-                ns,
-                "BigTableDigest",
-                "BigTable"
-            )
-            .unwrap()
+            read_table_from_xmp(&mut decoded, &reparsed, ns, "BigTableDigest", "BigTable").unwrap()
         );
 
         assert_eq!(decoded.samples, table.samples);

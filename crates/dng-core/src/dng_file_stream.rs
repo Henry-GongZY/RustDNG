@@ -18,7 +18,7 @@
 
 use crate::dng_errors::{DngError, DngResult};
 use crate::dng_exceptions::{open_file_error, read_failure, write_failure};
-use crate::dng_stream::{kDefaultBufferSize, DngStream, StreamIO, kDNGStreamInvalidOffset};
+use crate::dng_stream::{kDNGStreamInvalidOffset, kDefaultBufferSize, DngStream, StreamIO};
 use crate::dng_types::{uint32, uint64, uint8};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom, Write};
@@ -78,9 +78,7 @@ impl StreamIO for FileStreamIO {
         if !self.output {
             return Err(write_failure());
         }
-        self.file
-            .set_len(length)
-            .map_err(|_| write_failure())
+        self.file.set_len(length).map_err(|_| write_failure())
     }
 
     fn write(&mut self, data: &[uint8], offset: uint64) -> DngResult<uint32> {

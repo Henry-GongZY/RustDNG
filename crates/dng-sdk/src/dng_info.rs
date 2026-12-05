@@ -26,10 +26,6 @@
 //     PostParse; the C++ default-fill logic lives here.
 //   * qDNGValidate-only diagnostics are omitted (dng-core PORTING_NOTES #4).
 
-use dng_core::{
-    bad_format, min_uint32, safe_uint32_add, safe_uint32_mult2, safe_uint64_add, DngHost,
-    DngResult, DngStream, DngString, int32, int64, uint16, uint32, uint64, uint8,
-};
 use dng_core::dng_sdk_limits::{kMaxChainedIFDs, kMaxParseDepth, kMaxSubIFDs};
 use dng_core::dng_stream::{dng_stream_double_buffered, TempBigEndian, TempLittleEndian};
 use dng_core::dng_tag_types::{tag_type_size, ttIFD, ttUndefined};
@@ -45,17 +41,21 @@ use dng_core::dng_tags::{
     tcEpsonMakerNote, tcExifIFD, tcFirstChainedIFD, tcFirstSubIFD, tcFujiHeader, tcFujiMakerNote,
     tcFujiRAF, tcFujiRawInfo1, tcFujiRawInfo2, tcGPSInfo, tcHasselbladMakerNote,
     tcInteroperabilityIFD, tcKodakDCRPrivateIFD, tcKodakKDCPrivateIFD, tcKodakMakerNote,
-    tcLastChainedIFD, tcLastSubIFD, tcLeafMOS, tcLeicaMakerNote, tcMamiyaMakerNote,
-    tcMinoltaMakerNote, tcMinoltaMRW, tcNikonMakerNote, tcOlympusMakerNote,
+    tcLastChainedIFD, tcLastSubIFD, tcLeafMOS, tcLeicaMakerNote, tcMamiyaMakerNote, tcMinoltaMRW,
+    tcMinoltaMakerNote, tcNewSubFileType, tcNikonMakerNote, tcOlympusMakerNote,
     tcOlympusMakerNote12288, tcOlympusMakerNote8208, tcOlympusMakerNote8224,
     tcOlympusMakerNote8240, tcOlympusMakerNote8256, tcOlympusMakerNote8272, tcPanasonicMakerNote,
     tcPanasonicRAW, tcPentaxMakerNote, tcRicohMakerNote, tcRicohMakerNoteCameraInfo,
-    tcSamsungMakerNote, tcSonyMakerNote, tcNewSubFileType,
+    tcSamsungMakerNote, tcSonyMakerNote,
+};
+use dng_core::{
+    bad_format, int32, int64, min_uint32, safe_uint32_add, safe_uint32_mult2, safe_uint64_add,
+    uint16, uint32, uint64, uint8, DngHost, DngResult, DngStream, DngString,
 };
 
 use crate::dng_exif::DngExif;
-use dng_core::dng_shared::DngShared;
 use dng_core::dng_ifd::DngIfd;
+use dng_core::dng_shared::DngShared;
 
 /// `DNG_CHAR4` macro.
 const fn dng_char4(a: u8, b: u8, c: u8, d: u8) -> uint32 {
@@ -320,7 +320,8 @@ impl DngInfo {
                     }
 
                     stream.set_read_position(
-                        sub_ifds_offset + sub_index as uint64 * tag_type_size(sub_ifds_type) as uint64,
+                        sub_ifds_offset
+                            + sub_index as uint64 * tag_type_size(sub_ifds_type) as uint64,
                     )?;
 
                     let sub_ifd_offset = stream.tag_value_uint64(sub_ifds_type)?;
@@ -363,8 +364,7 @@ impl DngInfo {
                 }
 
                 stream.set_read_position(
-                    sub_ifds_offset
-                        + sub_index as uint64 * tag_type_size(sub_ifds_type) as uint64,
+                    sub_ifds_offset + sub_index as uint64 * tag_type_size(sub_ifds_type) as uint64,
                 )?;
 
                 let sub_ifd_offset = stream.tag_value_uint64(sub_ifds_type)?;
@@ -551,8 +551,9 @@ impl DngInfo {
 
         // Panasonic is starting to use some higher numbers also (280..283).
 
-        if self.magic == 85 && parent_code == 0 && (tag_code < tcNewSubFileType ||
-            (tag_code >= 280 && tag_code <= 283))
+        if self.magic == 85
+            && parent_code == 0
+            && (tag_code < tcNewSubFileType || (tag_code >= 280 && tag_code <= 283))
         {
             parent_code = tcPanasonicRAW;
 
@@ -567,8 +568,15 @@ impl DngInfo {
             if let Some(index) = ifd_index {
                 stream.set_read_position(tag_offset)?;
 
-                let accepted =
-                    self.ifd[index].parse_tag(host, stream, parent_code, tag_code, tag_type, tag_count, tag_offset)?;
+                let accepted = self.ifd[index].parse_tag(
+                    host,
+                    stream,
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    tag_count,
+                    tag_offset,
+                )?;
 
                 if accepted {
                     return Ok(());
@@ -577,7 +585,13 @@ impl DngInfo {
                 stream.set_read_position(tag_offset)?;
 
                 let accepted = self.chained_ifd[index].parse_tag(
-                    host, stream, parent_code, tag_code, tag_type, tag_count, tag_offset,
+                    host,
+                    stream,
+                    parent_code,
+                    tag_code,
+                    tag_type,
+                    tag_count,
+                    tag_offset,
                 )?;
 
                 if accepted {
@@ -634,10 +648,7 @@ impl DngInfo {
 
         // 4. MakerNote embedded formats.
 
-        if parent_code == tcLeicaMakerNote
-            && tag_type == ttUndefined
-            && tag_count >= 14
-        {
+        if parent_code == tcLeicaMakerNote && tag_type == ttUndefined && tag_count >= 14 {
             let stream_len = stream.length();
 
             let ok = self.parse_maker_note_ifd(
@@ -656,10 +667,7 @@ impl DngInfo {
             }
         }
 
-        if parent_code == tcOlympusMakerNote
-            && tag_type == ttUndefined
-            && tag_count >= 14
-        {
+        if parent_code == tcOlympusMakerNote && tag_type == ttUndefined && tag_count >= 14 {
             let olympus_maker_parent = match tag_code {
                 8208 => tcOlympusMakerNote8208,
                 8224 => tcOlympusMakerNote8224,
@@ -937,8 +945,7 @@ impl DngInfo {
                     host,
                     &mut ifd_stream,
                     ifd_index.is_some()
-                        || (parent_code >= tcFirstChainedIFD
-                            && parent_code <= tcLastChainedIFD),
+                        || (parent_code >= tcFirstChainedIFD && parent_code <= tcLastChainedIFD),
                     with_exif,
                     parent_code,
                     tag_code,
@@ -1099,7 +1106,8 @@ impl DngInfo {
                 tag_offset = (ifd_stream.get_uint32()? as int64 + offset_delta) as uint64;
 
                 if tag_offset < min_offset
-                    || safe_uint64_add(tag_offset, tag_size as uint64).unwrap_or(uint64::MAX) > max_offset
+                    || safe_uint64_add(tag_offset, tag_size as uint64).unwrap_or(uint64::MAX)
+                        > max_offset
                 {
                     // Tag data is outside the valid offset range,
                     // so ignore this tag.
@@ -1110,10 +1118,7 @@ impl DngInfo {
 
             // Olympus switched to using IFDs in version 3 makernotes.
 
-            if parent_code == tcOlympusMakerNote
-                && tag_type as uint32 == ttIFD
-                && tag_count == 1
-            {
+            if parent_code == tcOlympusMakerNote && tag_type as uint32 == ttIFD && tag_count == 1 {
                 let olympus_maker_parent = match tag_code {
                     8208 => tcOlympusMakerNote8208,
                     8224 => tcOlympusMakerNote8224,
@@ -1127,8 +1132,7 @@ impl DngInfo {
                 if olympus_maker_parent != 0 {
                     ifd_stream.set_read_position(tag_offset)?;
 
-                    let sub_maker_note_offset =
-                        ifd_stream.get_uint32()? as int64 + offset_delta;
+                    let sub_maker_note_offset = ifd_stream.get_uint32()? as int64 + offset_delta;
 
                     if sub_maker_note_offset >= 0
                         && (sub_maker_note_offset as uint64) >= min_offset
@@ -1200,10 +1204,7 @@ impl DngInfo {
 
         stream.set_read_position(maker_note_offset)?;
 
-        let to_read = min_uint32(
-            first_bytes.len() as uint32,
-            maker_note_count,
-        ) as usize;
+        let to_read = min_uint32(first_bytes.len() as uint32, maker_note_count) as usize;
 
         let got = stream.get(to_read as uint32)?;
 
@@ -1324,9 +1325,7 @@ impl DngInfo {
         // Leica MakerNote for models that store absolute entry offsets
         // (i.e., relative to the start of the file, e.g., S2).
 
-        if &first_bytes[..8] == b"LEICA\x00\x02\xFF"
-            || &first_bytes[..8] == b"LEICA\x00\x02\x00"
-        {
+        if &first_bytes[..8] == b"LEICA\x00\x02\xFF" || &first_bytes[..8] == b"LEICA\x00\x02\x00" {
             if maker_note_count > 8 {
                 self.parse_maker_note_ifd(
                     host,
@@ -1578,9 +1577,7 @@ impl DngInfo {
 
         // Ricoh MakerNote.
 
-        if got.len() >= 5
-            && (&first_bytes[..5] == b"RICOH" || &first_bytes[..5] == b"Ricoh")
-        {
+        if got.len() >= 5 && (&first_bytes[..5] == b"RICOH" || &first_bytes[..5] == b"Ricoh") {
             if maker_note_count > 8 {
                 let mut temp_endian = TempBigEndian::new(stream, true);
 
@@ -1788,7 +1785,11 @@ impl DngInfo {
     }
 
     /// `ParseDNGPrivateData (host, stream)` (dng_info.cpp:1725).
-    fn parse_dng_private_data(&mut self, host: &mut DngHost, stream: &mut DngStream) -> DngResult<()> {
+    fn parse_dng_private_data(
+        &mut self,
+        host: &mut DngHost,
+        stream: &mut DngStream,
+    ) -> DngResult<()> {
         if self.shared.dng_private_data_count < 2 {
             return Ok(());
         }
@@ -1815,19 +1816,14 @@ impl DngInfo {
             // NUL-terminate at the first embedded NUL (the C++ `Set` stops at
             // the terminator).
 
-            let end = buffer
-                .iter()
-                .position(|&b| b == 0)
-                .unwrap_or(got.len());
+            let end = buffer.iter().position(|&b| b == 0).unwrap_or(got.len());
 
             private_name.set(&buffer[..end]);
         }
 
         // Pentax is storing their MakerNote in the DNGPrivateData data.
 
-        if private_name.starts_with(b"PENTAX", true)
-            || private_name.starts_with(b"SAMSUNG", true)
-        {
+        if private_name.starts_with(b"PENTAX", true) || private_name.starts_with(b"SAMSUNG", true) {
             stream.set_read_position(self.shared.dng_private_data_offset + 8)?;
 
             let mut big_endian = stream.big_endian();
@@ -1850,7 +1846,8 @@ impl DngInfo {
                     self.shared.dng_private_data_offset + 10,
                     self.shared.dng_private_data_offset as int64,
                     self.shared.dng_private_data_offset,
-                    self.shared.dng_private_data_offset + self.shared.dng_private_data_count as uint64,
+                    self.shared.dng_private_data_offset
+                        + self.shared.dng_private_data_count as uint64,
                     tcPentaxMakerNote,
                 )?;
             }
@@ -1871,7 +1868,9 @@ impl DngInfo {
 
             let mut section_offset: uint32 = 6;
 
-            while safe_uint32_add(section_offset, 8).unwrap_or(uint32::MAX) < self.shared.dng_private_data_count {
+            while safe_uint32_add(section_offset, 8).unwrap_or(uint32::MAX)
+                < self.shared.dng_private_data_count
+            {
                 stream.set_read_position(
                     self.shared.dng_private_data_offset + section_offset as uint64,
                 )?;
@@ -1891,8 +1890,7 @@ impl DngInfo {
 
                     let position_in_original_file = stream.position_in_original_file();
 
-                    let mut temp_stream =
-                        DngStream::from_static(&data, position_in_original_file);
+                    let mut temp_stream = DngStream::from_static(&data, position_in_original_file);
 
                     temp_stream.set_big_endian(order_mark == byteOrderMM as uint16);
 
@@ -1905,20 +1903,18 @@ impl DngInfo {
                         0,
                         temp_size as uint64,
                     )?;
-                } else if section_key == dng_char4(b'S', b'R', b'2', b' ')
-                    && section_count > 6
-                {
+                } else if section_key == dng_char4(b'S', b'R', b'2', b' ') && section_count > 6 {
                     // Found Sony private data inside DNGPrivateData.
 
                     let order_mark = stream.get_uint16()?;
                     let old_offset = stream.get_uint32()? as uint64;
 
-                    let new_offset = self.shared.dng_private_data_offset
-                        + section_offset as uint64
-                        + 14;
+                    let new_offset =
+                        self.shared.dng_private_data_offset + section_offset as uint64 + 14;
 
                     {
-                        let mut sr2_order = TempBigEndian::new(stream, order_mark == byteOrderMM as uint16);
+                        let mut sr2_order =
+                            TempBigEndian::new(stream, order_mark == byteOrderMM as uint16);
 
                         self.parse_sony_private_data(
                             host,
@@ -1928,9 +1924,7 @@ impl DngInfo {
                             new_offset,
                         );
                     }
-                } else if section_key == dng_char4(b'R', b'A', b'F', b' ')
-                    && section_count > 4
-                {
+                } else if section_key == dng_char4(b'R', b'A', b'F', b' ') && section_count > 4 {
                     // Found Fuji RAF tags inside DNGPrivateData.
 
                     let order_mark = stream.get_uint16()?;
@@ -2012,9 +2006,7 @@ impl DngInfo {
 
                         stream.set_read_position(tag_offset + tag_count as uint64)?;
                     }
-                } else if section_key == dng_char4(b'C', b'n', b't', b'x')
-                    && section_count > 4
-                {
+                } else if section_key == dng_char4(b'C', b'n', b't', b'x') && section_count > 4 {
                     // Found Contax Raw header inside DNGPrivateData.
 
                     let order_mark = stream.get_uint16()?;
@@ -2040,9 +2032,7 @@ impl DngInfo {
                             0,
                         )?;
                     }
-                } else if section_key == dng_char4(b'C', b'R', b'W', b' ')
-                    && section_count > 4
-                {
+                } else if section_key == dng_char4(b'C', b'R', b'W', b' ') && section_count > 4 {
                     // Found Canon CRW tags inside DNGPrivateData.
 
                     let order_mark = stream.get_uint16()?;
@@ -2135,8 +2125,7 @@ impl DngInfo {
 
                             let tag_count = stream.get_uint32()?;
 
-                            let tag_size =
-                                safe_uint32_mult2(tag_count, tag_type_size(tag_type))?;
+                            let tag_size = safe_uint32_mult2(tag_count, tag_type_size(tag_type))?;
 
                             let tag_offset = stream.position();
 
@@ -2164,7 +2153,8 @@ impl DngInfo {
                 }
 
                 section_offset = safe_uint32_add(section_offset, 8).unwrap_or(uint32::MAX);
-                section_offset = safe_uint32_add(section_offset, section_count).unwrap_or(uint32::MAX);
+                section_offset =
+                    safe_uint32_add(section_offset, section_count).unwrap_or(uint32::MAX);
 
                 if section_offset & 1 != 0 {
                     section_offset = safe_uint32_add(section_offset, 1).unwrap_or(uint32::MAX);
@@ -2371,9 +2361,7 @@ impl DngInfo {
                 // Only errors in the main and transparency mask IFDs are
                 // fatal to parsing.
 
-                if index as int32 == self.main_index
-                    || index as int32 == self.mask_index
-                {
+                if index as int32 == self.main_index || index as int32 == self.mask_index {
                     return false;
                 }
 
@@ -2408,15 +2396,15 @@ fn safe_uint32_sub(a: uint32, b: uint32) -> uint32 {
 mod tests {
     use super::*;
     use dng_core::dng_memory_stream::DngMemoryStream;
-    use dng_core::dng_tags::{
-        tcBitsPerSample, tcBlackLevelRepeatDim, tcCFARepeatPatternDim, tcCompression,
-        tcDNGBackwardVersion, tcDNGVersion, tcImageLength, tcImageWidth, tcNewSubFileType,
-        tcOrientation, tcPhotometricInterpretation, tcUniqueCameraModel,
-    };
     use dng_core::dng_tag_types::{ttAscii, ttByte, ttLong, ttRational, ttShort};
     use dng_core::dng_tag_values::{
         magicBigTIFF, magicExtendedProfile, magicOlympusA, magicOlympusB, magicPanasonic,
         magicRawCache, magicTIFF, piCFA, sfMainImage,
+    };
+    use dng_core::dng_tags::{
+        tcBitsPerSample, tcBlackLevelRepeatDim, tcCFARepeatPatternDim, tcCompression,
+        tcDNGBackwardVersion, tcDNGVersion, tcImageLength, tcImageWidth, tcNewSubFileType,
+        tcOrientation, tcPhotometricInterpretation, tcUniqueCameraModel,
     };
 
     // ------------------------------------------------------------------
@@ -2654,7 +2642,12 @@ mod tests {
                 1,
                 u32v(&[2048]),
             ),
-            entry(tcDNGVersion as uint16, ttByte as uint16, 4, vec![1, 4, 0, 0]),
+            entry(
+                tcDNGVersion as uint16,
+                ttByte as uint16,
+                4,
+                vec![1, 4, 0, 0],
+            ),
             entry(
                 tcDNGBackwardVersion as uint16,
                 ttByte as uint16,
@@ -2687,8 +2680,8 @@ mod tests {
     /// "Adobe" DNGPrivateData prefix. Exercises the real-camera paths.
     #[test]
     fn feature_rich_dng_parse() {
-        use dng_core::dng_tags::*;
         use dng_core::dng_tag_types::*;
+        use dng_core::dng_tags::*;
 
         let rational_bytes = |n: u32, d: u32| -> Vec<u8> {
             let mut v = n.to_le_bytes().to_vec();
@@ -2708,12 +2701,12 @@ mod tests {
         let mut block_data: Vec<u8> = Vec::new();
 
         let push_be = |entries: &mut Vec<(u16, u16, u32, Vec<u8>)>,
-                           data: &mut Vec<u8>,
-                           base: u32,
-                           tag: u16,
-                           ty: u16,
-                           count: u32,
-                           payload: Vec<u8>| {
+                       data: &mut Vec<u8>,
+                       base: u32,
+                       tag: u16,
+                       ty: u16,
+                       count: u32,
+                       payload: Vec<u8>| {
             let size = match ty {
                 t if t == ttAscii as u16 || t == ttByte as u16 || t == ttUndefined as u16 => 1,
                 t if t == ttShort as u16 => 2,
@@ -2947,8 +2940,18 @@ mod tests {
                 u32v(&[extended_block_offset_placeholder]),
             ),
             // DNGPrivateData: minimal "Adobe" prefix (no sections).
-            entry(tcDNGPrivateData as uint16, ttByte as uint16, 6, b"Adobe\0".to_vec()),
-            entry(tcDNGVersion as uint16, ttByte as uint16, 4, vec![1, 4, 0, 0]),
+            entry(
+                tcDNGPrivateData as uint16,
+                ttByte as uint16,
+                6,
+                b"Adobe\0".to_vec(),
+            ),
+            entry(
+                tcDNGVersion as uint16,
+                ttByte as uint16,
+                4,
+                vec![1, 4, 0, 0],
+            ),
             entry(
                 tcDNGBackwardVersion as uint16,
                 ttByte as uint16,
@@ -2987,7 +2990,12 @@ mod tests {
                     1,
                     u16v(&[1]), // BlackIsZero thumbnail
                 ),
-                entry(tcSamplesPerPixel as uint16, ttShort as uint16, 1, u16v(&[1])),
+                entry(
+                    tcSamplesPerPixel as uint16,
+                    ttShort as uint16,
+                    1,
+                    u16v(&[1]),
+                ),
                 entry(
                     dng_core::dng_tags::tcRowsPerStrip as uint16,
                     ttLong as uint16,
@@ -3026,16 +3034,11 @@ mod tests {
         // main -> thumbnail. And the ExifIFD pointer -> exif offset.
         // Recompute offsets the same way ifd_offsets_of does.
 
-        let ifd_offsets = ifd_offsets_of(&[
-            main_ifd.clone(),
-            exif_ifd.clone(),
-            thumb_ifd.clone(),
-        ]);
+        let ifd_offsets = ifd_offsets_of(&[main_ifd.clone(), exif_ifd.clone(), thumb_ifd.clone()]);
 
         // main.next -> thumbnail (third IFD).
         let main_next_pos = ifd_offsets[0] as usize + 2 + main_ifd.entries.len() * 12;
-        tiff[main_next_pos..main_next_pos + 4]
-            .copy_from_slice(&ifd_offsets[2].to_le_bytes());
+        tiff[main_next_pos..main_next_pos + 4].copy_from_slice(&ifd_offsets[2].to_le_bytes());
         // main.next should NOT point at the exif IFD (it was auto-linked);
         // overwriting with the thumbnail makes the chain: main -> thumb.
 
@@ -3046,8 +3049,7 @@ mod tests {
         let mut pos = ifd_offsets[0] as usize + 2;
         for entry in &main_ifd.entries {
             if entry.tag == tcExifIFD as u16 {
-                tiff[pos + 8..pos + 12]
-                    .copy_from_slice(&ifd_offsets[1].to_le_bytes());
+                tiff[pos + 8..pos + 12].copy_from_slice(&ifd_offsets[1].to_le_bytes());
                 break;
             }
             pos += 12;
@@ -3083,10 +3085,7 @@ mod tests {
         // Chained thumbnail IFD.
 
         assert_eq!(info.chained_ifd_count(), 1);
-        assert_eq!(
-            info.chained_ifd[0].new_sub_file_type,
-            1
-        );
+        assert_eq!(info.chained_ifd[0].new_sub_file_type, 1);
 
         // Exif data flowed through.
 
@@ -3107,7 +3106,9 @@ mod tests {
         let mut negative = crate::dng_negative::DngNegative::new(&mut host).unwrap();
 
         negative.parse(&mut host, &mut stream, &mut info).unwrap();
-        negative.post_parse(&mut host, &mut stream, &mut info).unwrap();
+        negative
+            .post_parse(&mut host, &mut stream, &mut info)
+            .unwrap();
 
         assert!(negative.profile_count() >= 2, "main + extra profiles");
 
@@ -3266,7 +3267,12 @@ mod tests {
                 1,
                 u32v(&[2048]),
             ),
-            entry(tcDNGVersion as uint16, ttByte as uint16, 4, vec![1, 4, 0, 0]),
+            entry(
+                tcDNGVersion as uint16,
+                ttByte as uint16,
+                4,
+                vec![1, 4, 0, 0],
+            ),
             entry(
                 tcDNGBackwardVersion as uint16,
                 ttByte as uint16,
@@ -3315,7 +3321,9 @@ mod tests {
         let mut negative = crate::dng_negative::DngNegative::new(&mut host).unwrap();
 
         negative.parse(&mut host, &mut stream, &mut info).unwrap();
-        negative.post_parse(&mut host, &mut stream, &mut info).unwrap();
+        negative
+            .post_parse(&mut host, &mut stream, &mut info)
+            .unwrap();
 
         negative.synchronize_metadata();
 
@@ -3484,10 +3492,7 @@ mod tests {
 
         entries.push(entry(0x9999, ttUndefined as uint16, 4, vec![1, 2, 3, 4]));
 
-        let ifd = Ifd {
-            entries,
-            next: 0,
-        };
+        let ifd = Ifd { entries, next: 0 };
 
         let bytes = build_tiff(&[ifd]);
 
@@ -3525,10 +3530,7 @@ mod tests {
 
         println!("shared valid: {}", info.shared.is_valid_dng());
         println!("main index: {}", info.main_index);
-        println!(
-            "ifd valid: {}",
-            info.ifd[0].is_valid_dng(&info.shared, 0)
-        );
+        println!("ifd valid: {}", info.ifd[0].is_valid_dng(&info.shared, 0));
         let ifd = &info.ifd[0];
         println!("uses_new_sub_file_type: {}", ifd.uses_new_sub_file_type);
         println!("negated: {}", !ifd.uses_new_sub_file_type);
@@ -3538,7 +3540,10 @@ mod tests {
         println!("spp: {}", ifd.samples_per_pixel);
         println!("bits: {}", ifd.bits_per_sample[0]);
         println!("color_planes: {}", info.shared.camera_profile.color_planes);
-        println!("cm1 rows: {}", info.shared.camera_profile.color_matrix1.rows());
+        println!(
+            "cm1 rows: {}",
+            info.shared.camera_profile.color_matrix1.rows()
+        );
         println!("as_shot_neutral: {}", info.shared.as_shot_neutral.is_some());
         println!("dng_version: {}", info.shared.dng_version);
     }
@@ -3547,8 +3552,8 @@ mod tests {
 #[cfg(test)]
 mod probe2 {
     use dng_core::dng_memory_stream::DngMemoryStream;
-    use dng_core::dng_tags::tcColorMatrix1;
     use dng_core::dng_tag_types::ttSRational;
+    use dng_core::dng_tags::tcColorMatrix1;
 
     #[test]
     fn probe_shared_parse_matrix() {
@@ -3558,7 +3563,11 @@ mod probe2 {
 
         // 9 SRationals: identity 3x3.
         for i in 0..9 {
-            let (n, d) = if i == 0 || i == 4 || i == 8 { (10000u32, 10000u32) } else { (0u32, 1u32) };
+            let (n, d) = if i == 0 || i == 4 || i == 8 {
+                (10000u32, 10000u32)
+            } else {
+                (0u32, 1u32)
+            };
             stream.put_uint32(n).unwrap();
             stream.put_uint32(d).unwrap();
         }
@@ -3566,16 +3575,7 @@ mod probe2 {
         stream.set_read_position(0).unwrap();
 
         let accepted = shared
-            .parse_tag(
-                &mut stream,
-                0,
-                true,
-                tcColorMatrix1,
-                ttSRational,
-                9,
-                0,
-                0,
-            )
+            .parse_tag(&mut stream, 0, true, tcColorMatrix1, ttSRational, 9, 0, 0)
             .unwrap();
 
         println!("accepted: {}", accepted);

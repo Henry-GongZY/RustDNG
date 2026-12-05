@@ -43,7 +43,12 @@ impl DngRect {
         // Overflow check mirroring the C++ constructor.
         let _ = safe_int32_sub(rr, ll).expect("Overflow in dng_rect constructor");
         let _ = safe_int32_sub(bb, tt).expect("Overflow in dng_rect constructor");
-        DngRect { t: tt, l: ll, b: bb, r: rr }
+        DngRect {
+            t: tt,
+            l: ll,
+            b: bb,
+            r: rr,
+        }
     }
 
     /// Constructs a rect of size (h, w) anchored at the origin.
@@ -55,7 +60,12 @@ impl DngRect {
 
     /// Constructs from a size point (v = height, h = width).
     pub fn from_size_point(size: DngPoint) -> Self {
-        DngRect { t: 0, l: 0, b: size.v, r: size.h }
+        DngRect {
+            t: 0,
+            l: 0,
+            b: size.v,
+            r: size.h,
+        }
     }
 
     pub fn clear(&mut self) {
@@ -80,10 +90,7 @@ impl DngRect {
 
     pub fn contains_rect(&self, rect: DngRect) -> bool {
         rect.is_empty()
-            || (self.t <= rect.t
-                && self.l <= rect.l
-                && self.b >= rect.b
-                && self.r >= rect.r)
+            || (self.t <= rect.t && self.l <= rect.l && self.b >= rect.b && self.r >= rect.r)
     }
 
     pub fn does_not_contain_rect(&self, rect: DngRect) -> bool {
@@ -101,8 +108,7 @@ impl DngRect {
     /// `W ()` — width, or 0 if r < l.  Panics on overflow (C++ throws).
     pub fn w(&self) -> uint32 {
         if self.r >= self.l {
-            let width = safe_int32_sub(self.r, self.l)
-                .expect("Overflow computing rectangle width");
+            let width = safe_int32_sub(self.r, self.l).expect("Overflow computing rectangle width");
             width as uint32
         } else {
             0
@@ -112,8 +118,8 @@ impl DngRect {
     /// `H ()` — height, or 0 if b < t.  Panics on overflow (C++ throws).
     pub fn h(&self) -> uint32 {
         if self.b >= self.t {
-            let height = safe_int32_sub(self.b, self.t)
-                .expect("Overflow computing rectangle height");
+            let height =
+                safe_int32_sub(self.b, self.t).expect("Overflow computing rectangle height");
             height as uint32
         } else {
             0
@@ -205,10 +211,18 @@ impl DngRect {
 }
 
 fn max_uint32(a: uint32, b: uint32) -> uint32 {
-    if a >= b { a } else { b }
+    if a >= b {
+        a
+    } else {
+        b
+    }
 }
 fn min_uint32(a: uint32, b: uint32) -> uint32 {
-    if a <= b { a } else { b }
+    if a <= b {
+        a
+    } else {
+        b
+    }
 }
 
 /// Port of `dng_rect_real64`.
@@ -226,16 +240,31 @@ impl DngRectReal64 {
     }
 
     pub fn from_tlr_b(rr: real64, ll: real64, bb: real64, rright: real64) -> Self {
-        DngRectReal64 { t: rr, l: ll, b: bb, r: rright }
+        DngRectReal64 {
+            t: rr,
+            l: ll,
+            b: bb,
+            r: rright,
+        }
     }
 
     /// `dng_rect_real64 (h, w)`.
     pub fn from_hw(h: real64, w: real64) -> Self {
-        DngRectReal64 { t: 0.0, l: 0.0, b: h, r: w }
+        DngRectReal64 {
+            t: 0.0,
+            l: 0.0,
+            b: h,
+            r: w,
+        }
     }
 
     pub fn from_size_point(size: DngPointReal64) -> Self {
-        DngRectReal64 { t: 0.0, l: 0.0, b: size.v, r: size.h }
+        DngRectReal64 {
+            t: 0.0,
+            l: 0.0,
+            b: size.v,
+            r: size.h,
+        }
     }
 
     pub fn from_points(pt1: DngPointReal64, pt2: DngPointReal64) -> Self {
@@ -278,10 +307,7 @@ impl DngRectReal64 {
 
     pub fn contains_rect(&self, rect: DngRectReal64) -> bool {
         rect.is_empty()
-            || (self.t <= rect.t
-                && self.l <= rect.l
-                && self.b >= rect.b
-                && self.r >= rect.r)
+            || (self.t <= rect.t && self.l <= rect.l && self.b >= rect.b && self.r >= rect.r)
     }
 
     pub fn contains_point(&self, pt: DngPointReal64) -> bool {
@@ -405,12 +431,22 @@ pub fn union_rect(a: DngRect, b: DngRect) -> DngRect {
 
 /// `Transpose (a)`.
 pub fn transpose_rect(a: DngRect) -> DngRect {
-    DngRect { t: a.l, l: a.t, b: a.r, r: a.b }
+    DngRect {
+        t: a.l,
+        l: a.t,
+        b: a.r,
+        r: a.b,
+    }
 }
 
 /// `Transpose (a)`.
 pub fn transpose_rect_real64(a: DngRectReal64) -> DngRectReal64 {
-    DngRectReal64 { t: a.l, l: a.t, b: a.r, r: a.b }
+    DngRectReal64 {
+        t: a.l,
+        l: a.t,
+        b: a.r,
+        r: a.b,
+    }
 }
 
 /// `HalfRect (rect)` — in place.
@@ -519,7 +555,12 @@ pub fn bounds_of_points(
     let x_max = max_real64(a.h, max_real64(b.h, max_real64(c.h, d.h)));
     let y_min = min_real64(a.v, min_real64(b.v, min_real64(c.v, d.v)));
     let y_max = max_real64(a.v, max_real64(b.v, max_real64(c.v, d.v)));
-    DngRectReal64 { t: y_min, l: x_min, b: y_max, r: x_max }
+    DngRectReal64 {
+        t: y_min,
+        l: x_min,
+        b: y_max,
+        r: x_max,
+    }
 }
 
 /// Port of `dng_oriented_bounding_box` — an oriented bounding box (a
@@ -542,16 +583,8 @@ impl DngOrientedBoundingBox {
     /// Create an OBB from an axis-aligned bounding box (AABB).
     pub fn from_rect(rect: DngRectReal64) -> Self {
         let center = rect.center();
-        let vec1 = crate::dng_point::scale_point(
-            0.5,
-            rect.tr().add(rect.br()),
-        )
-        .sub(center);
-        let vec2 = crate::dng_point::scale_point(
-            0.5,
-            rect.bl().add(rect.br()),
-        )
-        .sub(center);
+        let vec1 = crate::dng_point::scale_point(0.5, rect.tr().add(rect.br())).sub(center);
+        let vec2 = crate::dng_point::scale_point(0.5, rect.bl().add(rect.br())).sub(center);
         DngOrientedBoundingBox { center, vec1, vec2 }
     }
 
@@ -562,17 +595,21 @@ impl DngOrientedBoundingBox {
         bl: DngPointReal64,
         br: DngPointReal64,
     ) -> Self {
-        let center = crate::dng_point::scale_point(
-            0.25,
-            tl.add(tr).add(bl).add(br),
-        );
+        let center = crate::dng_point::scale_point(0.25, tl.add(tr).add(bl).add(br));
         let vec1 = crate::dng_point::scale_point(0.5, tr.add(br)).sub(center);
         let vec2 = crate::dng_point::scale_point(0.5, bl.add(br)).sub(center);
         DngOrientedBoundingBox { center, vec1, vec2 }
     }
 
     /// `CalcCorners` — returns (tl, tr, bl, br).
-    pub fn calc_corners(&self) -> (DngPointReal64, DngPointReal64, DngPointReal64, DngPointReal64) {
+    pub fn calc_corners(
+        &self,
+    ) -> (
+        DngPointReal64,
+        DngPointReal64,
+        DngPointReal64,
+        DngPointReal64,
+    ) {
         let tl = self.center.sub(self.vec1).sub(self.vec2);
         let tr = self.center.add(self.vec1).sub(self.vec2);
         let bl = self.center.sub(self.vec1).add(self.vec2);
@@ -659,7 +696,12 @@ mod tests {
 
     #[test]
     fn rect_real64_round() {
-        let r = DngRectReal64 { t: 0.4, l: 1.6, b: 9.5, r: 10.5 };
+        let r = DngRectReal64 {
+            t: 0.4,
+            l: 1.6,
+            b: 9.5,
+            r: 10.5,
+        };
         assert_eq!(r.round(), DngRect::from_corners(0, 2, 10, 11));
         let c = r.center();
         assert!((c.v - 4.95).abs() < 1e-12);

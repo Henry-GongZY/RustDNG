@@ -100,7 +100,12 @@ pub fn safe_uint32_mult3(arg1: uint32, arg2: uint32, arg3: uint32) -> DngResult<
     try_safe_uint32_mult3(arg1, arg2, arg3).ok_or_else(overflow)
 }
 
-pub fn safe_uint32_mult4(arg1: uint32, arg2: uint32, arg3: uint32, arg4: uint32) -> DngResult<uint32> {
+pub fn safe_uint32_mult4(
+    arg1: uint32,
+    arg2: uint32,
+    arg3: uint32,
+    arg4: uint32,
+) -> DngResult<uint32> {
     try_safe_uint32_mult4(arg1, arg2, arg3, arg4).ok_or_else(overflow)
 }
 

@@ -75,10 +75,7 @@ impl DngTemperature {
 
     /// `dng_temperature (temperature, tint)`.
     pub fn from_temperature_tint(temperature: real64, tint: real64) -> Self {
-        DngTemperature {
-            temperature,
-            tint,
-        }
+        DngTemperature { temperature, tint }
     }
 
     /// `dng_temperature (xy)`.
@@ -148,8 +145,8 @@ impl DngTemperature {
                 let f = if index == 1 { 0.0 } else { dt / (last_dt + dt) };
 
                 // Interpolate the temperature.
-                self.temperature = 1.0e6
-                    / (kTempTable[index - 1].r * f + kTempTable[index].r * (1.0 - f));
+                self.temperature =
+                    1.0e6 / (kTempTable[index - 1].r * f + kTempTable[index].r * (1.0 - f));
 
                 // Find delta from black body point to test coordinate.
                 uu = u - (kTempTable[index - 1].u * f + kTempTable[index].u * (1.0 - f));
@@ -191,8 +188,8 @@ impl DngTemperature {
         for index in 0..=29usize {
             if r < kTempTable[index + 1].r || index == 29 {
                 // Find relative weight of first line.
-                let f = (kTempTable[index + 1].r - r)
-                    / (kTempTable[index + 1].r - kTempTable[index].r);
+                let f =
+                    (kTempTable[index + 1].r - r) / (kTempTable[index + 1].r - kTempTable[index].r);
 
                 // Interpolate the black body coordinates.
                 let mut u = kTempTable[index].u * f + kTempTable[index + 1].u * (1.0 - f);
@@ -248,7 +245,11 @@ mod tests {
         // D65 (6504 K) round-trips approximately.
         let xy = crate::dng_xy_coord::d65_xy_coord();
         let t = DngTemperature::from_xy(xy);
-        assert!((t.temperature() - 6504.0).abs() < 60.0, "temp={}", t.temperature());
+        assert!(
+            (t.temperature() - 6504.0).abs() < 60.0,
+            "temp={}",
+            t.temperature()
+        );
         assert!(t.tint().abs() < 12.0, "tint={}", t.tint());
 
         let back = t.get_xy_coord();
@@ -261,7 +262,11 @@ mod tests {
         // StdA illuminant is 2856 K by definition.
         let xy = crate::dng_xy_coord::std_a_xy_coord();
         let t = DngTemperature::from_xy(xy);
-        assert!((t.temperature() - 2856.0).abs() < 30.0, "temp={}", t.temperature());
+        assert!(
+            (t.temperature() - 2856.0).abs() < 30.0,
+            "temp={}",
+            t.temperature()
+        );
 
         // Zero tint should map back to the source xy.
         let mut exact = DngTemperature::from_temperature_tint(t.temperature(), 0.0);
